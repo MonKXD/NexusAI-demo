@@ -1,6 +1,6 @@
 # Plan
 - [x] 0. Questions answered, architecture and data model approved (free Firebase plan, no server code; see docs/PHASE0-PROPOSAL.md)
-- [ ] 1. Design samples approved, project skeleton and navigation
+- [x] 1. Design approved (Figma), project skeleton, theme and role navigation (tested: type check, 12 unit tests, 8 browser end-to-end tests, build; real devices untested)
 - [ ] 2. Sign in, roles, approvals, security rules
 - [ ] 3. Resident dashboard, complaints, notifications
 - [ ] 4. Offline storage and sync
@@ -13,3 +13,4 @@
 - [ ] 11. Digital twin, AI, voice, analytics, Google Workspace
 - [ ] 12. Final testing, documentation, first release (all features)
 - [ ] 13. iOS (after release)
+- [ ] 14. macOS desktop app (future, after release; the main target stays Windows)

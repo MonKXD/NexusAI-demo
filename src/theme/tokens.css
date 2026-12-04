@@ -1,0 +1,52 @@
+/* Design tokens from the approved Figma design (docs/DESIGN.md). */
+:root,
+:root[data-theme='light'] {
+  --bg: #f3eadb;
+  --surface: #fbf5e9;
+  --ink: #2a1f1a;
+  --muted: #7a6a5c;
+  --line: #d9c9b1;
+  --accent: #146c72;
+  --accent-soft: #cfe3df;
+  --on-accent: #fbf5e9;
+  --warn: #9a5a00;
+  --warn-soft: #f6dfa6;
+  --bad: #b8341f;
+  --bad-soft: #f2cfc0;
+  --on-bad: #fbf5e9;
+  --ok: #3f7d3a;
+  --ok-soft: #dce8c8;
+  --radius-card: 22px;
+  --font-display: 'Fraunces Variable', Georgia, serif;
+  --font-body: 'Inter Variable', system-ui, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --bg: #1b1512;
+  --surface: #261d18;
+  --ink: #f3eadb;
+  --muted: #b19f8e;
+  --line: #3b2e26;
+  --accent: #5cc4c4;
+  --accent-soft: #1d3a3c;
+  --on-accent: #12201f;
+  --warn: #f2b84b;
+  --warn-soft: #43320f;
+  --bad: #f0735a;
+  --bad-soft: #4a1f17;
+  --on-bad: #2a0e08;
+  --ok: #8fcb7b;
+  --ok-soft: #243319;
+  color-scheme: dark;
+}
+
+/* Background lattice (hexagon cubes, fades out diagonally). Decoration only. */
+:root,
+:root[data-theme='light'] {
+  --lattice-line: rgba(255, 255, 255, 0.8);
+  --lattice-shade: rgba(201, 183, 154, 0.4);
+}
+:root[data-theme='dark'] {
+  --lattice-line: rgba(243, 234, 219, 0.14);
+  --lattice-shade: rgba(59, 46, 38, 0.55);
+}

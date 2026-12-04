@@ -4,3 +4,5 @@ dist/
 .env.*
 *.keystore
 *.jks
+test-results/
+playwright-report/

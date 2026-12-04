@@ -37,3 +37,22 @@ All mock data is marked "demo": true.
 To reach it from a phone on the same Wi-Fi, use your laptop's IP address
 instead of localhost and allow Node.js through Windows Firewall on private
 networks.
+
+## Run the app (Windows PowerShell, or macOS Terminal: same commands)
+Install Node.js 22 (LTS) from nodejs.org once. Then, in the project folder:
+
+    npm install
+    npm run dev          (opens http://localhost:5173)
+    npm run typecheck
+    npm test
+    npm run build
+
+Phase 1 is a skeleton: theme (light, dark, match device), role-based navigation
+(bottom bar on phones, side menu on laptops) and the background. No sign-in,
+no data and no sensors yet. The role switcher on the More screen is a DEMO.
+
+Browser end-to-end tests (extra, needs Chromium; `npx playwright install chromium` the first time):
+
+    npm run e2e
+
+Target platforms: Android, Windows and web first. A macOS app is a future item in PLAN.md.
