@@ -12,6 +12,9 @@ service cloud.firestore {
     function activeAs(roles) { return signedIn() && meExists() && me().status == 'active' && me().role in roles; }
     function isSuper() { return activeAs(['superAdmin']); }
     function isSocietyAdminOf(sid) { return activeAs(['societyAdmin']) && me().societyId == sid; }
+    function isMemberOf(sid) { return signedIn() && meExists() && me().status == 'active' && me().societyId == sid; }
+    function isFacilityOf(sid) { return activeAs(['facility']) && me().societyId == sid; }
+    function isStaffOf(sid) { return isSocietyAdminOf(sid) || isFacilityOf(sid); }
     function assignable() { return ['resident', 'guard', 'facility', 'accountant', 'maintenance', 'visitor']; }
 
     // Society names are public so the sign-up form can show a list. Nothing else is in this document.
@@ -26,7 +29,8 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || isSuper() || isSocietyAdminOf(resource.data.societyId));
-      allow list: if signedIn() && (isSuper() || isSocietyAdminOf(resource.data.societyId));
+      allow list: if signedIn() && (isSuper() || isSocietyAdminOf(resource.data.societyId)
+        || (isFacilityOf(resource.data.societyId) && resource.data.role == 'maintenance' && resource.data.status == 'active'));
 
       // Sign-up: always a pending resident, only for yourself, only into a society that exists.
       allow create: if signedIn() && request.auth.uid == uid
@@ -66,6 +70,97 @@ service cloud.firestore {
       return request.resource.data.status in ['active', 'rejected']
         && request.resource.data.approvedBy == request.auth.uid
         && request.resource.data.approvedAt == request.time;
+    }
+
+    function complaintAt(sid, cid) { return /databases/$(database)/documents/societies/$(sid)/complaints/$(cid); }
+    function statusOk(v) { return v in ['open', 'inProgress', 'resolved', 'closed']; }
+    function assigneeOk(sid, d) {
+      return d.assignedTo == null
+        || (d.assignedTo is string
+          && get(/databases/$(database)/documents/users/$(d.assignedTo)).data.societyId == sid
+          && get(/databases/$(database)/documents/users/$(d.assignedTo)).data.status == 'active'
+          && get(/databases/$(database)/documents/users/$(d.assignedTo)).data.role in ['maintenance', 'facility']
+          && d.assignedToName == get(/databases/$(database)/documents/users/$(d.assignedTo)).data.name);
+    }
+
+    match /societies/{sid}/complaints/{cid} {
+      allow get, list: if isSuper()
+        || (isMemberOf(sid) && (resource.data.createdBy == request.auth.uid
+          || isStaffOf(sid)
+          || resource.data.assignedTo == request.auth.uid));
+
+      // A resident files a complaint for themselves, always open and unassigned.
+      allow create: if isMemberOf(sid) && me().role == 'resident'
+        && request.resource.data.keys().hasOnly(['title', 'details', 'category', 'status', 'createdBy', 'createdByName', 'flat', 'assignedTo', 'assignedToName', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['title', 'details', 'category', 'status', 'createdBy', 'createdByName', 'flat', 'assignedTo', 'createdAt', 'updatedAt'])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdByName == me().name
+        && request.resource.data.flat == me().flat
+        && request.resource.data.status == 'open'
+        && request.resource.data.assignedTo == null
+        && request.resource.data.category in ['water', 'electricity', 'lift', 'cleaning', 'security', 'parking', 'noise', 'other']
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 100
+        && request.resource.data.details is string && request.resource.data.details.size() <= 1000
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isMemberOf(sid)
+        && request.resource.data.updatedAt == request.time
+        && statusOk(request.resource.data.status) && (
+          // The resident who filed it: withdraw or close, or reopen once resolved. Nothing else.
+          (resource.data.createdBy == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && ((request.resource.data.status == 'closed' && resource.data.status in ['open', 'resolved'])
+              || (request.resource.data.status == 'open' && resource.data.status == 'resolved')))
+          // Admin or facility manager: move it along and assign it to maintenance staff.
+          || (isStaffOf(sid)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'assignedTo', 'assignedToName', 'updatedAt'])
+            && assigneeOk(sid, request.resource.data))
+          // Maintenance staff: only their own assigned job, only in progress or resolved.
+          || (me().role == 'maintenance' && resource.data.assignedTo == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && request.resource.data.status in ['inProgress', 'resolved'])
+        );
+      allow delete: if false;
+    }
+
+    // In-app notices. audience is "uid:<uid>" or "role:<role>". No push when the app is closed (free plan).
+    match /societies/{sid}/notifications/{nid} {
+      allow get, list: if isMemberOf(sid)
+        && (resource.data.audience == 'uid:' + request.auth.uid || resource.data.audience == 'role:' + me().role);
+
+      allow create: if isMemberOf(sid)
+        && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.readBy == []
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 120
+        && request.resource.data.body is string && request.resource.data.body.size() <= 300
+        && request.resource.data.complaintId is string
+        && existsAfter(complaintAt(sid, request.resource.data.complaintId))
+        && (
+          // a resident announces their own new complaint to the people who handle them
+          (request.resource.data.type == 'complaintNew'
+            && request.resource.data.audience in ['role:societyAdmin', 'role:facility']
+            && getAfter(complaintAt(sid, request.resource.data.complaintId)).data.createdBy == request.auth.uid)
+          // staff tell the resident about a status change, or the assignee about new work
+          || (isStaffOf(sid) && request.resource.data.type == 'complaintUpdate'
+            && request.resource.data.audience == 'uid:' + getAfter(complaintAt(sid, request.resource.data.complaintId)).data.createdBy)
+          || (isStaffOf(sid) && request.resource.data.type == 'complaintAssigned'
+            && request.resource.data.audience == 'uid:' + getAfter(complaintAt(sid, request.resource.data.complaintId)).data.assignedTo)
+          // the assigned maintenance person tells the resident their job moved
+          || (me().role == 'maintenance' && request.resource.data.type == 'complaintUpdate'
+            && getAfter(complaintAt(sid, request.resource.data.complaintId)).data.assignedTo == request.auth.uid
+            && request.resource.data.audience == 'uid:' + getAfter(complaintAt(sid, request.resource.data.complaintId)).data.createdBy)
+        );
+
+      // The reader may only add their own id to readBy.
+      allow update: if isMemberOf(sid)
+        && (resource.data.audience == 'uid:' + request.auth.uid || resource.data.audience == 'role:' + me().role)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy'])
+        && request.resource.data.readBy.toSet().difference(resource.data.readBy.toSet()) == [request.auth.uid].toSet()
+        && resource.data.readBy.toSet().difference(request.resource.data.readBy.toSet()).size() == 0;
+      allow delete: if false;
     }
 
     // Who did what. Append only.

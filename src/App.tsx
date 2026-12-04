@@ -5,11 +5,18 @@ import { PlaceholderScreen } from './screens/PlaceholderScreen';
 import { useRole } from './RoleProvider';
 import { useAuthOptional } from './auth/AuthProvider';
 import { SocietiesScreen } from './screens/SocietiesScreen';
+import { HomeScreen } from './screens/HomeScreen';
+import { AlertsScreen } from './screens/AlertsScreen';
+import { ComplaintsScreen } from './screens/complaints/ComplaintsScreen';
+import { NewComplaintScreen } from './screens/complaints/NewComplaintScreen';
+import { ComplaintDetailScreen } from './screens/complaints/ComplaintDetailScreen';
+import { TasksScreen } from './screens/complaints/StaffComplaintsScreen';
 import { ApprovalsRoute } from './screens/ApprovalsScreen';
 
 export function App() {
   const { role } = useRole();
   const auth = useAuthOptional();
+  const live = auth?.state.phase === 'in' && auth.state.profile.status === 'active';
   return (
     <Routes>
       <Route element={<AppShell />}>
@@ -20,6 +27,14 @@ export function App() {
             element={
               t.path === 'more' ? (
                 <MoreScreen />
+              ) : live && t.path === 'home' && (role.id === 'resident' || role.id === 'admin') ? (
+                <HomeScreen />
+              ) : live && t.path === 'complaints' && role.id === 'resident' ? (
+                <ComplaintsScreen />
+              ) : live && t.path === 'tasks' && role.id === 'facility' ? (
+                <TasksScreen />
+              ) : live && t.path === 'alerts' ? (
+                <AlertsScreen />
               ) : t.path === 'requests' && (role.id === 'admin' || role.id === 'super') && auth ? (
                 <ApprovalsRoute />
               ) : t.path === 'societies' && role.id === 'super' && auth ? (
@@ -30,6 +45,8 @@ export function App() {
             }
           />
         ))}
+        {live && role.id === 'resident' && <Route path="/complaints/new" element={<NewComplaintScreen />} />}
+        {live && <Route path="/complaint/:id" element={<ComplaintDetailScreen />} />}
         <Route path="*" element={<Navigate to="/home" replace />} />
       </Route>
     </Routes>

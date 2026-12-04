@@ -3,8 +3,8 @@ import { PASSWORD, emailOf } from './seed';
 
 export async function signInAs(page: Page, key: string, password = PASSWORD) {
   await page.goto('/signin');
-  await page.getByLabel('Email').fill(emailOf(key));
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Email', { exact: true }).fill(emailOf(key));
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
 
@@ -19,13 +19,13 @@ export const freshEmail = (tag: string, project: string) => `${tag}-${project}-$
 
 export async function signUpUi(page: Page, o: { name: string; email: string; society: string; flat?: string; role?: string }) {
   await page.goto('/signup');
-  await page.getByLabel('Full name').fill(o.name);
-  await page.getByLabel('Email').fill(o.email);
-  await page.getByLabel('Phone').fill('9876543210');
-  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByLabel('Full name', { exact: true }).fill(o.name);
+  await page.getByLabel('Email', { exact: true }).fill(o.email);
+  await page.getByLabel('Phone', { exact: true }).fill('9876543210');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await expect(page.getByRole('option', { name: o.society })).toHaveCount(1);
-  await page.getByLabel('Society').selectOption({ label: o.society });
-  await page.getByLabel('Flat').fill(o.flat ?? 'B-402');
-  if (o.role) await page.getByLabel('I am joining as').selectOption({ label: o.role });
+  await page.getByLabel(/^Society/).selectOption({ label: o.society });
+  await page.getByLabel('Flat', { exact: true }).fill(o.flat ?? 'B-402');
+  if (o.role) await page.getByLabel(/^I am joining as/).selectOption({ label: o.role });
   await page.getByRole('button', { name: 'Create account' }).click();
 }

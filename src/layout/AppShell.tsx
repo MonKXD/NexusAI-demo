@@ -2,10 +2,12 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Lattice } from '../components/Lattice';
 import { useRole } from '../RoleProvider';
+import { useNotices } from '../data/NoticesProvider';
 
 // Phone: bottom bar. Laptop (>= 860 px): side menu. Same five tabs per role.
 export function AppShell() {
   const { role } = useRole();
+  const unread = useNotices()?.unread ?? 0;
   return (
     <div className="shell">
       <Lattice />
@@ -15,6 +17,7 @@ export function AppShell() {
           <NavLink key={t.path} to={`/${t.path}`} className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
             <Icon name={t.icon} />
             <span>{t.label}</span>
+            {t.path === 'alerts' && unread > 0 && <span className="badge" role="status" aria-label={`${unread} unread`}>{unread > 9 ? '9+' : unread}</span>}
           </NavLink>
         ))}
       </nav>

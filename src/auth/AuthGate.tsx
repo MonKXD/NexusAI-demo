@@ -6,6 +6,7 @@ import { ForgotScreen } from '../screens/auth/ForgotScreen';
 import { SignInScreen } from '../screens/auth/SignInScreen';
 import { SignUpScreen } from '../screens/auth/SignUpScreen';
 import { NoticeScreen, RejectedScreen, SetupScreen, WaitingScreen } from '../screens/auth/StatusScreens';
+import { NoticesProvider } from '../data/NoticesProvider';
 import { AuthProvider, useAuth } from './AuthProvider';
 import { dashboardFor } from './types';
 
@@ -34,7 +35,9 @@ function Gate() {
       // key: a changed role (for example after approval) rebuilds the dashboard
       return (
         <RoleProvider key={profile.role} initial={dashboardFor(profile.role)}>
-          <App />
+          <NoticesProvider>
+            <App />
+          </NoticesProvider>
         </RoleProvider>
       );
     }
