@@ -33,14 +33,16 @@ No app code exists yet. This file is a proposal only.
 | Android | Capacitor wraps the web build into an APK | Same code |
 | Windows | Electron packages it as an installer | Needs no Rust. Can read the ESP32 over plain http without browser limits |
 | Accounts | Firebase Authentication (email and password first) | Built in |
-| Roles | Role stored on the server as a protected claim, plus Firestore security rules | A user cannot give themselves a role |
+| Roles | Role stored in the user's own protected document; Firestore security rules look it up on every request | A user cannot give themselves a role. Works on the free plan |
 | Data | Firestore with offline storage on device | Survives restart, syncs on reconnect |
-| Server code | Cloud Functions: approve users, receive sensor uploads, AI proxy, push notifications | Keeps secrets off the app |
-| Push | Firebase Cloud Messaging | Android notifications |
+| Server code | **None** (free plan, no Cloud Functions). Admin approvals are done by an admin signed in to the app and enforced by security rules | Free plan |
+| ESP32 upload | Each ESP32 signs in as its own Firebase device account and may write only its own readings (enforced by rules) | Replaces the Cloud Function |
+| AI | Firebase AI Logic (Gemini, free tier, no card), protected by App Check; key is held by Firebase, not in the app. Offline: simple rules | To be verified in Phase 11 |
+| Notifications | Live in-app (Firestore listeners) and local device alerts. **No real push when the app is closed**, because sending push needs a server | Free plan limit |
 | Tests | Vitest, Firebase emulator for the security rules, Playwright for screens, mock ESP32 | I can run these here |
 
 ### Things you should know before approving
-1. **Cloud Functions need Firebase's Blaze plan** (pay as you go, with a free monthly allowance; needs a card on file; I will set a budget alert). Without it, the AI key cannot be kept secret and roles cannot be protected. Everything else can use the free plan.
+1. **You chose the free plan (B2), so there are no Cloud Functions.** Consequences: no push notifications to a closed app; AI uses Firebase AI Logic instead of my own server; first super admin is set by hand in the Firebase console; free-plan quotas apply (a limit on daily reads and writes, so sensor history is sampled sparsely).
 2. **Web browsers cannot read the ESP32 directly** from an https website (browser rule). Web uses the cloud path. Android and Windows use both.
 3. **Local sensor path with phone:** phone and ESP32 must be on the same Wi-Fi, or the phone joins the ESP32's own hotspot (192.168.4.1, which has no internet).
 4. **Offline conflict rule:** edits made offline sync later; for the same field, the latest edit wins. Things where two people must not collide (amenity booking, visitor pass use, payments) are only confirmed online and show "Pending" until then.

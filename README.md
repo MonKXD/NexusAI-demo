@@ -1,0 +1,39 @@
+# Nexus AI - Start From Scratch Kit (Windows)
+
+This kit has no code, design or screenshots from any earlier version.
+Claude Code creates everything new.
+
+## Setup
+1. Install Node.js (22.22 or newer), Git, Android Studio and Claude Code.
+2. Unzip this folder, for example to C:\Projects\nexus-ai-starter
+3. Open PowerShell inside that folder.
+4. Run: git init
+5. Run: claude
+
+## First prompt
+Copy "Prompt 0" from PROMPTS.md and paste it into Claude Code.
+Then answer its multiple-choice questions.
+
+## Files
+| File | Purpose |
+|---|---|
+| CLAUDE.md | Your rules. Claude Code reads it automatically |
+| REQUIREMENTS.md | Everything the app must have |
+| QUESTIONS.md | Multiple-choice decisions to make |
+| SUGGESTIONS.md | Optional ideas. Nothing is added without your yes |
+| PLAN.md | Build phases and progress |
+| PROMPTS.md | One prompt per phase |
+| docs/SENSORS.md | Format for live sensor data |
+| tools/mock-esp32.mjs | Fake sensor board for testing without hardware |
+
+## Test without hardware
+    node tools/mock-esp32.mjs
+Open http://localhost:8080/readings
+
+    node tools/mock-esp32.mjs fire          (fire detected)
+    node tools/mock-esp32.mjs disconnected  (sensors missing)
+
+All mock data is marked "demo": true.
+To reach it from a phone on the same Wi-Fi, use your laptop's IP address
+instead of localhost and allow Node.js through Windows Firewall on private
+networks.

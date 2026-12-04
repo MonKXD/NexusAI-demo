@@ -1,0 +1,15 @@
+# Plan
+- [x] 0. Questions answered, architecture and data model approved (free Firebase plan, no server code; see docs/PHASE0-PROPOSAL.md)
+- [ ] 1. Design samples approved, project skeleton and navigation
+- [ ] 2. Sign in, roles, approvals, security rules
+- [ ] 3. Resident dashboard, complaints, notifications
+- [ ] 4. Offline storage and sync
+- [ ] 5. Live sensors, ESP32 firmware, fire alarm
+- [ ] 6. Android APK tested on two phones
+- [ ] 7. Windows desktop app
+- [ ] 8. Community features
+- [ ] 9. Utilities and IoT features
+- [ ] 10. Security features
+- [ ] 11. Digital twin, AI, voice, analytics, Google Workspace
+- [ ] 12. Final testing, documentation, first release (all features)
+- [ ] 13. iOS (after release)
