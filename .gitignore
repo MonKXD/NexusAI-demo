@@ -6,3 +6,9 @@ dist/
 *.jks
 test-results/
 playwright-report/
+!.env.example
+!.env.e2e
+firestore-debug.log
+ui-debug.log
+firebase-debug.log
+*.log

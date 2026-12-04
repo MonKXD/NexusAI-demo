@@ -1,0 +1,76 @@
+// Fills the local emulator with test societies and people. Emulator only: these passwords are throwaway.
+const AUTH = 'http://127.0.0.1:9099';
+const FS = 'http://127.0.0.1:8081';
+const PROJECT = 'demo-nexus';
+export const PASSWORD = 'Test-pass-1';
+
+export const SOCIETIES = [
+  { id: 's1', name: 'Sunrise Heights' },
+  { id: 's2', name: 'Lakeview Residency' },
+];
+
+export const PEOPLE = [
+  { key: 'super', role: 'superAdmin', societyId: 's1', name: 'Sam Super' },
+  { key: 'admin1', role: 'societyAdmin', societyId: 's1', name: 'Asha Admin' },
+  { key: 'admin2', role: 'societyAdmin', societyId: 's2', name: 'Lena Lakeview' },
+  { key: 'resident', role: 'resident', societyId: 's1', name: 'Ravi Resident' },
+  { key: 'guard', role: 'guard', societyId: 's1', name: 'Gita Guard' },
+  { key: 'facility', role: 'facility', societyId: 's1', name: 'Farid Facility' },
+  { key: 'accountant', role: 'accountant', societyId: 's1', name: 'Anu Accountant' },
+  { key: 'maintenance', role: 'maintenance', societyId: 's1', name: 'Manoj Maintenance' },
+  { key: 'visitor', role: 'visitor', societyId: 's1', name: 'Vik Visitor' },
+] as const;
+
+export const emailOf = (key: string) => `${key}@e2e.test`;
+
+const str = (v: string) => ({ stringValue: v });
+
+async function must(res: Response, what: string) {
+  if (!res.ok) throw new Error(`${what} failed: ${res.status} ${await res.text()}`);
+  return res;
+}
+
+export async function createAccount(email: string) {
+  const res = await must(
+    await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password: PASSWORD, returnSecureToken: false }),
+    }),
+    `create ${email}`,
+  );
+  return (await res.json()).localId as string;
+}
+
+async function writeDoc(path: string, fields: Record<string, { stringValue: string }>) {
+  await must(
+    await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer owner' }, // owner token skips the rules
+      body: JSON.stringify({ fields }),
+    }),
+    `write ${path}`,
+  );
+}
+
+async function waitFor(url: string) {
+  for (let i = 0; i < 60; i++) {
+    try { await fetch(url); return; } catch { await new Promise((r) => setTimeout(r, 500)); }
+  }
+  throw new Error(`Emulator not reachable at ${url}`);
+}
+
+export async function seed() {
+  await waitFor(AUTH);
+  await waitFor(FS);
+  await fetch(`${FS}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' });
+  await fetch(`${AUTH}/emulator/v1/projects/${PROJECT}/accounts`, { method: 'DELETE' });
+  for (const s of SOCIETIES) await writeDoc(`societies/${s.id}`, { name: str(s.name) });
+  for (const p of PEOPLE) {
+    const uid = await createAccount(emailOf(p.key));
+    await writeDoc(`users/${uid}`, {
+      name: str(p.name), email: str(emailOf(p.key)), phone: str('9876543210'), societyId: str(p.societyId),
+      flat: str('A-1'), status: str('active'), role: str(p.role),
+    });
+  }
+}

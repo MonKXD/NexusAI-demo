@@ -1,7 +1,7 @@
 # Plan
 - [x] 0. Questions answered, architecture and data model approved (free Firebase plan, no server code; see docs/PHASE0-PROPOSAL.md)
 - [x] 1. Design approved (Figma), project skeleton, theme and role navigation (tested: type check, 12 unit tests, 8 browser end-to-end tests, build; real devices untested)
-- [ ] 2. Sign in, roles, approvals, security rules
+- [x] 2. Sign in, roles, approvals, security rules (tested on the local emulator: type check, 36 unit tests, 70 security-rule tests, 54 browser tests at phone and laptop size, build; real Firebase project, real emails and real devices untested)
 - [ ] 3. Resident dashboard, complaints, notifications
 - [ ] 4. Offline storage and sync
 - [ ] 5. Live sensors, ESP32 firmware, fire alarm

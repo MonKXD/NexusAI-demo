@@ -1,0 +1,51 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { App } from '../App';
+import { RoleProvider } from '../RoleProvider';
+import { firebaseConfigured } from '../firebase/config';
+import { ForgotScreen } from '../screens/auth/ForgotScreen';
+import { SignInScreen } from '../screens/auth/SignInScreen';
+import { SignUpScreen } from '../screens/auth/SignUpScreen';
+import { NoticeScreen, RejectedScreen, SetupScreen, WaitingScreen } from '../screens/auth/StatusScreens';
+import { AuthProvider, useAuth } from './AuthProvider';
+import { dashboardFor } from './types';
+
+function Gate() {
+  const { state } = useAuth();
+  switch (state.phase) {
+    case 'loading':
+      return <div className="boot" role="status">Loading…</div>;
+    case 'error':
+      return <NoticeScreen title="Cannot load your account" message={state.message} />;
+    case 'noProfile':
+      return <NoticeScreen title="Account incomplete" message="Your login has no profile. Please sign out and create your account again, or ask your admin." />;
+    case 'out':
+      return (
+        <Routes>
+          <Route path="/signin" element={<SignInScreen />} />
+          <Route path="/signup" element={<SignUpScreen />} />
+          <Route path="/forgot" element={<ForgotScreen />} />
+          <Route path="*" element={<Navigate to="/signin" replace />} />
+        </Routes>
+      );
+    case 'in': {
+      const { profile } = state;
+      if (profile.status === 'pending') return <WaitingScreen profile={profile} />;
+      if (profile.status === 'rejected') return <RejectedScreen />;
+      // key: a changed role (for example after approval) rebuilds the dashboard
+      return (
+        <RoleProvider key={profile.role} initial={dashboardFor(profile.role)}>
+          <App />
+        </RoleProvider>
+      );
+    }
+  }
+}
+
+export function AuthGate() {
+  if (!firebaseConfigured) return <SetupScreen />;
+  return (
+    <AuthProvider>
+      <Gate />
+    </AuthProvider>
+  );
+}

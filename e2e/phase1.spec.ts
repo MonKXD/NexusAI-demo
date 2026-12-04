@@ -1,14 +1,17 @@
 import { expect, test } from '@playwright/test';
+import { signInOk } from './helpers';
+
+// The Phase 1 screens, now reached by signing in as a seeded test account.
 
 test('Home shows "--" and never a safe fire status', async ({ page }) => {
-  await page.goto('/');
+  await signInOk(page, 'resident');
   await expect(page).toHaveURL(/\/home$/);
   await expect(page.getByLabel('Fire: no reading')).toHaveText('--');
   await expect(page.getByText(/^clear$/i)).toHaveCount(0);
 });
 
 test('navigation sits at the bottom on phones and at the side on laptops', async ({ page }, info) => {
-  await page.goto('/home');
+  await signInOk(page, 'resident');
   const nav = page.getByRole('navigation', { name: /resident navigation/i });
   const box = await nav.boundingBox();
   const vp = page.viewportSize()!;
@@ -22,21 +25,18 @@ test('navigation sits at the bottom on phones and at the side on laptops', async
   }
 });
 
-test('every tab opens and the demo role switcher changes the tabs', async ({ page }) => {
-  await page.goto('/home');
+test('every resident tab opens, and there is no demo role switcher when signed in', async ({ page }) => {
+  await signInOk(page, 'resident');
   for (const t of ['Sensors', 'Complaints', 'Alerts', 'More']) {
     await page.getByRole('link', { name: t }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(t);
   }
-  await page.getByRole('combobox', { name: 'Role' }).selectOption('guard');
-  await expect(page.getByRole('link', { name: 'Gate' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Complaints' })).toHaveCount(0);
-  await page.reload();
-  await expect(page.getByRole('link', { name: 'Gate' })).toBeVisible(); // remembered
+  await expect(page.getByRole('combobox', { name: 'Role' })).toHaveCount(0);
 });
 
 test('dark theme applies and is remembered', async ({ page }) => {
-  await page.goto('/more');
+  await signInOk(page, 'resident');
+  await page.getByRole('link', { name: 'More' }).click();
   await page.getByRole('radio', { name: 'Dark' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.reload();

@@ -1,0 +1,81 @@
+rules_version = '2';
+
+// Nexus AI security rules (Phase 2).
+// A person can never give themselves a role. Only an ACTIVE admin can approve,
+// and only inside their own society. The super admin is set by hand in the console.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function meExists() { return exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function activeAs(roles) { return signedIn() && meExists() && me().status == 'active' && me().role in roles; }
+    function isSuper() { return activeAs(['superAdmin']); }
+    function isSocietyAdminOf(sid) { return activeAs(['societyAdmin']) && me().societyId == sid; }
+    function assignable() { return ['resident', 'guard', 'facility', 'accountant', 'maintenance', 'visitor']; }
+
+    // Society names are public so the sign-up form can show a list. Nothing else is in this document.
+    match /societies/{sid} {
+      allow get, list: if true;
+      allow create, update: if isSuper()
+        && request.resource.data.keys().hasOnly(['name', 'address'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && (!('address' in request.resource.data) || (request.resource.data.address is string && request.resource.data.address.size() <= 200));
+      allow delete: if false;
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isSuper() || isSocietyAdminOf(resource.data.societyId));
+      allow list: if signedIn() && (isSuper() || isSocietyAdminOf(resource.data.societyId));
+
+      // Sign-up: always a pending resident, only for yourself, only into a society that exists.
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'email', 'phone', 'societyId', 'flat', 'status', 'role', 'requestedRole', 'createdAt'])
+        && request.resource.data.keys().hasAll(['name', 'email', 'phone', 'societyId', 'flat', 'status', 'role', 'requestedRole', 'createdAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.role == 'resident'
+        && request.resource.data.requestedRole in assignable()
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 20
+        && request.resource.data.flat is string && request.resource.data.flat.size() > 0 && request.resource.data.flat.size() <= 20
+        && request.resource.data.societyId is string
+        && exists(/databases/$(database)/documents/societies/$(request.resource.data.societyId));
+
+      allow update: if signedIn() && (
+        // Your own contact details only. Never status, role or society.
+        (request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'flat']))
+        // Super admin decides anyone except another super admin or themselves, and may make society admins.
+        || (isSuper() && request.auth.uid != uid && resource.data.role != 'superAdmin'
+          && decisionOnly() && decisionValid()
+          && request.resource.data.role in assignable().concat(['societyAdmin']))
+        // Society admin decides people in their own society, never admins.
+        || (isSocietyAdminOf(resource.data.societyId) && request.auth.uid != uid
+          && decisionOnly() && decisionValid()
+          && resource.data.role in assignable() && request.resource.data.role in assignable())
+      );
+      allow delete: if false;
+    }
+
+    function decisionOnly() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'role', 'approvedBy', 'approvedAt']);
+    }
+    function decisionValid() {
+      return request.resource.data.status in ['active', 'rejected']
+        && request.resource.data.approvedBy == request.auth.uid
+        && request.resource.data.approvedAt == request.time;
+    }
+
+    // Who did what. Append only.
+    match /auditLog/{id} {
+      allow create: if (isSuper() || isSocietyAdminOf(request.resource.data.societyId))
+        && request.resource.data.keys().hasOnly(['actor', 'societyId', 'action', 'targetUid', 'role', 'at'])
+        && request.resource.data.actor == request.auth.uid
+        && request.resource.data.at == request.time;
+      allow read: if isSuper() || isSocietyAdminOf(resource.data.societyId);
+      allow update, delete: if false;
+    }
+  }
+}

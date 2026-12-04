@@ -6,17 +6,29 @@ const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
 export default defineConfig({
   testDir: 'e2e',
   reporter: 'list',
+  globalSetup: './e2e/global-setup.ts',
+  workers: 2,
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'off',
     launchOptions: executablePath ? { executablePath, args: ['--no-sandbox'] } : {},
   },
-  webServer: {
-    command: 'npm run build && npx vite preview --port 4173 --strictPort',
-    url: 'http://localhost:4173',
-    reuseExistingServer: true,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      // Local Firebase emulator: fake accounts and data, nothing real is touched.
+      command: 'npx firebase emulators:start --only auth,firestore --project demo-nexus',
+      url: 'http://127.0.0.1:8081',
+      reuseExistingServer: true,
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
+      timeout: 120_000,
+    },
+    {
+      command: 'npx vite build --mode e2e && npx vite preview --port 4173 --strictPort',
+      url: 'http://localhost:4173',
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
+  ],
   projects: [
     { name: 'phone', use: { viewport: { width: 390, height: 844 } } },
     { name: 'laptop', use: { viewport: { width: 1280, height: 800 } } },

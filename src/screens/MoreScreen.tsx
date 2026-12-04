@@ -1,5 +1,7 @@
 import { ROLES, ROLE_IDS } from '../roles';
 import { useRole } from '../RoleProvider';
+import { useAuthOptional } from '../auth/AuthProvider';
+import { ROLE_LABEL } from '../auth/types';
 import { useTheme, type ThemeChoice } from '../theme/ThemeProvider';
 
 const THEMES: { id: ThemeChoice; label: string }[] = [
@@ -11,6 +13,8 @@ const THEMES: { id: ThemeChoice; label: string }[] = [
 export function MoreScreen() {
   const { choice, setChoice } = useTheme();
   const { role, setRoleId } = useRole();
+  const auth = useAuthOptional();
+  const me = auth?.state.phase === 'in' ? auth.state.profile : null;
   return (
     <>
       <h1>More</h1>
@@ -31,6 +35,15 @@ export function MoreScreen() {
           ))}
         </div>
       </section>
+      {me && auth && (
+        <section className="card" aria-labelledby="acct-h">
+          <h2 id="acct-h">Account</h2>
+          <p>{me.name} · {ROLE_LABEL[me.role]}</p>
+          <p className="muted">{me.email}</p>
+          <button type="button" className="btn ghost" onClick={auth.signOut}>Sign out</button>
+        </section>
+      )}
+      {!me && (
       <section className="card" aria-labelledby="role-h">
         <div className="row">
           <h2 id="role-h">View as role</h2>
@@ -51,6 +64,7 @@ export function MoreScreen() {
           </select>
         </label>
       </section>
+      )}
     </>
   );
 }

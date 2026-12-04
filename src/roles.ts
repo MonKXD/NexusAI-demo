@@ -1,6 +1,6 @@
 // One role per person (decided in Phase 0). In Phase 1 the role is chosen with a
 // clearly labelled DEMO switcher. Real roles come from sign-in in Phase 2.
-export type RoleId = 'resident' | 'admin' | 'guard' | 'facility' | 'accountant';
+export type RoleId = 'resident' | 'super' | 'admin' | 'guard' | 'facility' | 'accountant';
 export type IconName = 'home' | 'pulse' | 'clipboard' | 'bell' | 'grid';
 
 export interface Tab {
@@ -26,6 +26,17 @@ export const ROLES: Record<RoleId, Role> = {
       { path: 'home', label: 'Home', icon: 'home', phase: 3 },
       { path: 'sensors', label: 'Sensors', icon: 'pulse', phase: 5 },
       { path: 'complaints', label: 'Complaints', icon: 'clipboard', phase: 3 },
+      { path: 'alerts', label: 'Alerts', icon: 'bell', phase: 3 },
+      more,
+    ],
+  },
+  super: {
+    id: 'super',
+    label: 'Super admin',
+    tabs: [
+      { path: 'home', label: 'Home', icon: 'home', phase: 3 },
+      { path: 'societies', label: 'Societies', icon: 'grid', phase: 2 },
+      { path: 'requests', label: 'Requests', icon: 'clipboard', phase: 2 },
       { path: 'alerts', label: 'Alerts', icon: 'bell', phase: 3 },
       more,
     ],
