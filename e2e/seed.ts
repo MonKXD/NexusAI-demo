@@ -92,6 +92,12 @@ export async function writeCloudReading(societyId: string, deviceUid: string, o:
   });
 }
 
+export async function clearCloudReading(societyId: string, deviceUid: string) {
+  await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/societies/${societyId}/sensorLatest/${deviceUid}`, {
+    method: 'DELETE', headers: { authorization: 'Bearer owner' },
+  });
+}
+
 export async function deviceUid(): Promise<string> {
   const res = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: emailOf('device'), password: PASSWORD, returnSecureToken: true }),

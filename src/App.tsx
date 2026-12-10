@@ -28,7 +28,7 @@ export function App() {
             element={
               t.path === 'more' ? (
                 <MoreScreen />
-              ) : live && t.path === 'home' && (role.id === 'resident' || role.id === 'admin') ? (
+              ) : live && t.path === 'home' ? (
                 <HomeScreen />
               ) : live && t.path === 'complaints' && role.id === 'resident' ? (
                 <ComplaintsScreen />

@@ -1,6 +1,6 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { signInOk } from './helpers';
-import { deviceUid, writeCloudReading } from './seed';
+import { clearCloudReading, deviceUid, writeCloudReading } from './seed';
 
 // Each project talks to its own pretend ESP32 so the two never change each other's readings.
 const mockPort = (info: TestInfo) => (info.project.name === 'phone' ? 8080 : 8090);
@@ -109,6 +109,7 @@ test.describe('local Wi-Fi path (pretend ESP32)', () => {
 
 test.describe('cloud path (a device uploading to its society)', () => {
   test.beforeEach(({}, info) => { test.skip(info.project.name !== 'phone', 'Both projects would share one cloud device document.'); });
+  test.afterEach(async () => { await clearCloudReading('s2', await deviceUid()); });
 
   test('admin sees cloud readings, a fire alarm, then offline when uploads stop', async ({ page }) => {
     const uid = await deviceUid();

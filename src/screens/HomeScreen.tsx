@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
+import { collection, onSnapshot, type Timestamp } from 'firebase/firestore';
 import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { LiveStatusCard } from '../components/LiveStatusCard';
 import { useSensors } from '../sensors/SensorProvider';
 import { chooseCurrent, fireView, metricText } from '../sensors/types';
 import * as data from '../data/service';
+import * as authService from '../auth/service';
+import { getFirebase } from '../firebase/config';
+import type { Profile, Society } from '../auth/types';
+import { summariseDevices, type DeviceDoc } from '../sensors/overview';
 import { useNotices } from '../data/NoticesProvider';
 import { formatWhen, type Complaint } from '../data/types';
 import { ComplaintInbox } from './complaints/StaffComplaintsScreen';
@@ -20,65 +25,223 @@ function Insight({ tag, title, text, tone }: { tag: string; title: string; text:
   );
 }
 
-/** Resident dashboard. Every line comes from real data: sensor readings, complaints, notices. Nothing is invented. */
-function ResidentDashboard() {
-  const me = useMe();
-  const notices = useNotices();
-  const sensors = useSensors();
-  const [list, setList] = useState<Complaint[] | null>(null);
-  useEffect(() => {
-    if (!me) return;
-    return data.watchComplaints(me, setList, () => setList([]));
-  }, [me?.uid]);
-  if (!me) return null;
-  const c = sensors ?? chooseCurrent(null, null, 0);
-  const fire = fireView(c);
-  const tank = metricText(c, (r) => r.tankLevel, 0, '%', 'Water tank');
-  const open = list?.filter((x) => x.status === 'open' || x.status === 'inProgress').length;
-  const latest = notices?.notices?.slice(0, 3) ?? [];
-  const unread = notices?.unread ?? 0;
+const NO_READING = 'No current reading';
+
+function Header({ me, place }: { me: Profile; place: string }) {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   const first = me.name.split(' ')[0] || me.name;
   return (
+    <header className="hero">
+      <span className="chip">Today's briefing · {today}</span>
+      <h1>Namaste, {first}</h1>
+      <p className="muted">{place}</p>
+    </header>
+  );
+}
+
+function Insights({ items }: { items: { tag: string; title: string; text: string; tone?: string }[] }) {
+  return (
+    <section aria-labelledby="know-h" className="stack">
+      <h2 id="know-h">What you need to know today</h2>
+      <div className="insights">{items.map((i) => <Insight key={i.title} {...i} />)}</div>
+    </section>
+  );
+}
+
+function Quick({ links, note }: { links: { to: string; icon: 'clipboard' | 'bell' | 'pulse' | 'grid'; label: string }[]; note?: string }) {
+  return (
+    <section className="card" aria-labelledby="qa-h">
+      <h2 id="qa-h">Quick actions</h2>
+      <div className="quick">
+        {links.map((l) => <Link key={l.to + l.label} to={l.to} className="quick-btn"><Icon name={l.icon} size={20} />{l.label}</Link>)}
+      </div>
+      {note && <p className="muted small">{note}</p>}
+    </section>
+  );
+}
+
+function LatestNotices() {
+  const notices = useNotices();
+  const latest = notices?.notices?.slice(0, 3) ?? [];
+  return (
+    <section className="card" aria-labelledby="latest-h">
+      <div className="row"><h2 id="latest-h">Latest notices</h2><Link to="/alerts">See all</Link></div>
+      {notices?.notices === null && <p className="muted">Loading…</p>}
+      {latest.length === 0 && notices?.notices && <p className="muted">No notices yet.</p>}
+      <ul className="plain-list">
+        {latest.map((n) => (
+          <li key={n.id}><strong>{n.title}</strong><br /><span className="muted small">{n.body} · {formatWhen(n.createdAt)}</span></li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Fire and water-tank insight cards. They read the same current sensor data as the live card: never a made-up value. */
+function useSensorInsights() {
+  const sensors = useSensors();
+  const c = sensors ?? chooseCurrent(null, null, 0);
+  const fire = fireView(c);
+  const tank = metricText(c, (r) => r.tankLevel, 0, '%', 'Water tank');
+  return [
+    { tag: 'Safety', title: 'Fire status', text: fire.label === '--' ? NO_READING : fire.label, tone: fire.tone },
+    { tag: 'Water', title: 'Water tank', text: tank.text === '--' ? NO_READING : tank.text },
+  ];
+}
+
+function useMyComplaints(me: Profile) {
+  const [list, setList] = useState<Complaint[] | null>(null);
+  useEffect(() => data.watchComplaints(me, setList, () => setList([])), [me.uid]);
+  return list?.filter((x) => x.status === 'open' || x.status === 'inProgress').length;
+}
+
+function usePendingPeople(me: Profile) {
+  const [list, setList] = useState<Profile[] | null>(null);
+  useEffect(() => authService.watchPending(me, setList, () => setList([])), [me.uid, me.role, me.societyId]);
+  return list;
+}
+
+function useUnreadCard() {
+  const notices = useNotices();
+  return { tag: 'Notices', title: 'Unread notices', text: notices?.notices ? `${notices.unread} unread` : 'Loading…' };
+}
+
+const shown = (n: number | undefined, word: string) => (n === undefined ? 'Loading…' : `${n} ${word}`);
+
+/** Resident dashboard. Every line comes from real data: sensor readings, complaints, notices. */
+function ResidentHome({ me }: { me: Profile }) {
+  const open = useMyComplaints(me);
+  const unread = useUnreadCard();
+  return (
     <>
-      <header className="hero">
-        <span className="chip">Today's briefing · {today}</span>
-        <h1>Namaste, {first}</h1>
-        <p className="muted">{me.flat ? `Flat ${me.flat}` : 'Flat not set'}</p>
-      </header>
+      <Header me={me} place={me.flat ? `Flat ${me.flat}` : 'Flat not set'} />
       <LiveStatusCard link="/sensors" />
-      <section aria-labelledby="know-h" className="stack">
-        <h2 id="know-h">What you need to know today</h2>
-        <div className="insights">
-          <Insight tag="Safety" title="Fire status" text={fire.label === '--' ? 'No current reading' : fire.label} tone={fire.tone} />
-          <Insight tag="Water" title="Water tank" text={tank.text === '--' ? 'No current reading' : tank.text} />
-          <Insight tag="Complaints" title="Open complaints" text={open === undefined ? 'Loading…' : `${open} open`} />
-          <Insight tag="Notices" title="Unread notices" text={notices?.notices ? `${unread} unread` : 'Loading…'} />
-        </div>
-      </section>
-      <section className="card" aria-labelledby="qa-h">
-        <h2 id="qa-h">Quick actions</h2>
-        <div className="quick">
-          <Link to="/complaints/new" className="quick-btn"><Icon name="clipboard" size={20} />New complaint</Link>
-          <Link to="/alerts" className="quick-btn"><Icon name="bell" size={20} />Read notices</Link>
-          <Link to="/sensors" className="quick-btn"><Icon name="pulse" size={20} />Live sensors</Link>
-        </div>
-        <p className="muted small">Visitor passes, amenity booking and bills arrive in later phases.</p>
-      </section>
+      <Insights items={[...useSensorInsights(), { tag: 'Complaints', title: 'Open complaints', text: shown(open, 'open') }, unread]} />
+      <Quick
+        links={[{ to: '/complaints/new', icon: 'clipboard', label: 'New complaint' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }, { to: '/sensors', icon: 'pulse', label: 'Live sensors' }]}
+        note="Visitor passes, amenity booking and bills arrive in later phases."
+      />
       <section className="card" aria-labelledby="mine-h">
         <div className="row"><h2 id="mine-h">My complaints</h2><Link to="/complaints">See all</Link></div>
         <p><strong className="big" aria-label="Open complaints">{open ?? '…'}</strong> <span className="muted">open</span></p>
       </section>
-      <section className="card" aria-labelledby="latest-h">
-        <div className="row"><h2 id="latest-h">Latest notices</h2><Link to="/alerts">See all</Link></div>
-        {notices?.notices === null && <p className="muted">Loading…</p>}
-        {latest.length === 0 && notices?.notices && <p className="muted">No notices yet.</p>}
-        <ul className="plain-list">
-          {latest.map((n) => (
-            <li key={n.id}><strong>{n.title}</strong><br /><span className="muted small">{n.body} · {formatWhen(n.createdAt)}</span></li>
-          ))}
-        </ul>
+      <LatestNotices />
+    </>
+  );
+}
+
+/** Visitors cannot read sensors or complaints (security rules), so they see only what they may. */
+function VisitorHome({ me }: { me: Profile }) {
+  return (
+    <>
+      <Header me={me} place="Visitor" />
+      <Insights items={[useUnreadCard()]} />
+      <p className="muted small">Sensor readings are shown to residents and staff only.</p>
+      <Quick links={[{ to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
+      <LatestNotices />
+    </>
+  );
+}
+
+/** Guard, accountant, facility manager and maintenance share this layout; cards differ. */
+function StaffHome({ me }: { me: Profile }) {
+  const open = useMyComplaints(me);
+  const unread = useUnreadCard();
+  const works = me.role === 'facility' || me.role === 'maintenance';
+  const label = { guard: 'Security guard', accountant: 'Accountant', facility: 'Facility manager', maintenance: 'Maintenance' }[me.role as 'guard'] ?? 'Staff';
+  const third = works
+    ? { tag: 'Work', title: me.role === 'maintenance' ? 'Jobs assigned to me' : 'Active complaints', text: shown(open, 'active') }
+    : me.role === 'guard'
+      ? { tag: 'Gate', title: 'Visitors', text: 'Coming in a later phase' }
+      : { tag: 'Money', title: 'Bills', text: 'Coming in a later phase' };
+  return (
+    <>
+      <Header me={me} place={label} />
+      <LiveStatusCard />
+      <Insights items={[...useSensorInsights(), third, unread]} />
+      <Quick links={[...(works ? [{ to: '/tasks', icon: 'clipboard' as const, label: 'Work list' }] : []), { to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
+      {works && <ComplaintInbox limit={5} heading={me.role === 'maintenance' ? 'My tasks' : 'Complaints needing attention'} />}
+      <LatestNotices />
+    </>
+  );
+}
+
+function PeopleWaiting({ list }: { list: Profile[] | null }) {
+  return (
+    <section className="card" aria-labelledby="wait-h">
+      <div className="row"><h2 id="wait-h">Waiting for approval</h2><Link to="/requests">Review people</Link></div>
+      {list === null && <p className="muted">Loading…</p>}
+      {list && list.length === 0 && <p className="muted">Nobody is waiting.</p>}
+      <ul className="plain-list">
+        {list?.slice(0, 5).map((p) => <li key={p.uid}><strong>{p.name}</strong><br /><span className="muted small">Asked to join as {p.requestedRole ?? p.role}</span></li>)}
+      </ul>
+    </section>
+  );
+}
+
+/** Society admin: people waiting first, then complaints. */
+function AdminHome({ me }: { me: Profile }) {
+  const pending = usePendingPeople(me);
+  const open = useMyComplaints(me);
+  return (
+    <>
+      <Header me={me} place="Society admin" />
+      <LiveStatusCard link="/monitor" />
+      <Insights items={[{ tag: 'People', title: 'Pending approvals', text: shown(pending?.length, 'waiting') }, { tag: 'Complaints', title: 'Active complaints', text: shown(open, 'active') }, ...useSensorInsights()]} />
+      <Quick links={[{ to: '/requests', icon: 'clipboard', label: 'Review people' }, { to: '/monitor', icon: 'pulse', label: 'Watch sensors' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
+      <PeopleWaiting list={pending} />
+      <ComplaintInbox limit={5} heading="Complaints needing attention" />
+    </>
+  );
+}
+
+/** One listener per society on its latest device readings (super admin may read all of them). */
+function useDeviceDocs(societies: Society[] | null) {
+  const [byId, setById] = useState<Record<string, DeviceDoc[]>>({});
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!societies) return;
+    const { db } = getFirebase();
+    const stops = societies.map((s) => onSnapshot(
+      collection(db, 'societies', s.id, 'sensorLatest'),
+      (snap) => setById((cur) => ({ ...cur, [s.id]: snap.docs.map((d) => {
+        const data = d.data({ serverTimestamps: 'estimate' });
+        return { societyId: s.id, data, receivedAt: (data.receivedAt as Timestamp | null)?.toMillis?.() ?? null };
+      }) })),
+      () => setById((cur) => ({ ...cur, [s.id]: [] })),
+    ));
+    return () => stops.forEach((f) => f());
+  }, [societies?.map((s) => s.id).join(',')]);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  return { docs: Object.values(byId).flat(), ready: societies !== null && societies.every((s) => s.id in byId), now };
+}
+
+function SuperHome({ me }: { me: Profile }) {
+  const [societies, setSocieties] = useState<Society[] | null>(null);
+  useEffect(() => authService.watchSocieties(setSocieties, () => setSocieties([])), []);
+  const pending = usePendingPeople(me);
+  const unread = useUnreadCard();
+  const { docs, ready, now } = useDeviceDocs(societies);
+  const o = summariseDevices(docs, now);
+  const sensors = !ready ? 'Loading…' : o.live + o.offline === 0 ? 'No device has reported yet' : `${o.live} live${o.offline ? ` · ${o.offline} offline` : ''}`;
+  const fire = !ready ? 'Loading…' : o.fire > 0 ? `${o.fire} society alarm${o.fire > 1 ? 's' : ''} now` : o.live === 0 ? NO_READING : 'None from live devices';
+  return (
+    <>
+      <Header me={me} place="Super admin" />
+      <Insights items={[
+        { tag: 'Societies', title: 'Societies', text: societies ? `${societies.length} added` : 'Loading…' },
+        { tag: 'People', title: 'Waiting requests', text: shown(pending?.length, 'waiting') },
+        { tag: 'Sensors', title: 'Devices reporting', text: sensors },
+        { tag: 'Safety', title: 'Fire alerts', text: fire, tone: o.fire > 0 ? 'bad' : undefined },
+        unread,
+      ]} />
+      <Quick links={[{ to: '/societies', icon: 'grid', label: 'Add society' }, { to: '/requests', icon: 'clipboard', label: 'Review people' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
+      <section className="card" aria-labelledby="soc-h">
+        <div className="row"><h2 id="soc-h">Societies</h2><Link to="/societies">Manage</Link></div>
+        {societies && societies.length === 0 && <p className="muted">No societies yet.</p>}
+        <ul className="plain-list">{societies?.slice(0, 6).map((s) => <li key={s.id}><strong>{s.name}</strong>{s.address && <><br /><span className="muted small">{s.address}</span></>}</li>)}</ul>
       </section>
+      <PeopleWaiting list={pending} />
     </>
   );
 }
@@ -86,13 +249,11 @@ function ResidentDashboard() {
 export function HomeScreen() {
   const me = useMe();
   if (!me) return null;
-  if (me.role !== 'societyAdmin') return <ResidentDashboard />;
-  const first = me.name.split(' ')[0] || me.name;
-  return (
-    <>
-      <h1>Namaste, {first}</h1>
-      <LiveStatusCard link="/monitor" />
-      <ComplaintInbox limit={5} heading="Complaints needing attention" />
-    </>
-  );
+  switch (me.role) {
+    case 'resident': return <ResidentHome me={me} />;
+    case 'visitor': return <VisitorHome me={me} />;
+    case 'societyAdmin': return <AdminHome me={me} />;
+    case 'superAdmin': return <SuperHome me={me} />;
+    default: return <StaffHome me={me} />;
+  }
 }
