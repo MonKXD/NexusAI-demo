@@ -6,7 +6,7 @@ Figma file: https://www.figma.com/design/6lSzaMSBlwnU286zu4nhQe
 ## Decisions
 - The hand-drawn building was removed (looked childish). Home is a calm status hero ("All quiet in Block B.") plus data cards (gauge, sparkline, offline state) and a "See the building in 3D" card.
 - 3D digital twin is the explore tool (More menu): rotate, slice floors, layers, history replay. Home is the fast glance.
-- Type: Fraunces (headings) + Inter (data). Palette: earthy cream, brick, turmeric, peacock teal. Status colours stay clear.
+- Type: system font stacks (Segoe UI on Windows, SF on Apple, Roboto on Android) for text, system monospace for labels, tags, dates and numbers, and system serif reserved for editorial headings. Nothing is downloaded, so it works offline. Palette: earthy cream, brick, turmeric, peacock teal. Status colours stay clear.
 - Kept by owner: Complaints empty state with caretaker and "Sab theek hai!".
 - Brand pieces (caretaker, logo, app icon) are placeholders; see docs/ILLUSTRATOR-BRIEF.md.
 - Light/dark: two token collections (Figma Starter allows 1 mode per collection).
