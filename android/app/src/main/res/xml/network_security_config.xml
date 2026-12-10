@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Plain http is OFF everywhere except the ESP32 sensor board's own hotspot address and this phone's
+  localhost. Android cannot allow a whole 192.168.x.x range here, only exact hosts, so a board on your
+  home Wi-Fi at another address needs that address added below (see docs/ANDROID.md).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.4.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

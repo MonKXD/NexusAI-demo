@@ -112,3 +112,6 @@ a.btn:not(.ghost) { color: var(--on-accent, var(--bg)); }
 /* Mono for small labels, tags, dates and numbers */
 .chip, .small, .stats > div > .muted, .big, .val, .dash, .hero .chip { font-family: var(--font-mono); }
 .chip { letter-spacing: 0.02em; }
+
+/* Phone: keep content out from under the status bar when the app is edge to edge (Android) */
+body { padding-top: env(safe-area-inset-top, 0px); }

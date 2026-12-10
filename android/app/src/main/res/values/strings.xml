@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Nexus AI</string>
+    <string name="title_activity_main">Nexus AI</string>
+    <string name="package_name">app.nexusai.society</string>
+    <string name="custom_url_scheme">app.nexusai.society</string>
+</resources>
