@@ -3,10 +3,12 @@ import { Link, useParams } from 'react-router-dom';
 import { friendlyError } from '../../auth/service';
 import * as data from '../../data/service';
 import { CATEGORY_LABEL, STATUS_LABEL, formatWhen, type Assignee, type Complaint, type ComplaintStatus } from '../../data/types';
+import { useOnline } from '../../data/NoticesProvider';
 import { StatusChip, useMe } from './shared';
 
 export function ComplaintDetailScreen() {
   const me = useMe();
+  const online = useOnline();
   const { id = '' } = useParams();
   const [c, setC] = useState<Complaint | null | undefined>(undefined);
   const [people, setPeople] = useState<Assignee[]>([]);
@@ -50,7 +52,8 @@ export function ComplaintDetailScreen() {
   return (
     <>
       <p className="muted"><Link to={back}>← Back</Link></p>
-      <div className="row"><h1>{c.title}</h1><StatusChip status={c.status} /></div>
+      <div className="row"><h1>{c.title}</h1><span className="chips">{c.pending && <span className="chip warn">Pending</span>}<StatusChip status={c.status} /></span></div>
+      {c.pending && <p className="muted small">Saved on this device. It will be sent when you are back online.</p>}
       <section className="card" aria-label="Complaint details">
         <p className="muted">{CATEGORY_LABEL[c.category]} · Filed {formatWhen(c.createdAt)} by {c.createdByName}, flat {c.flat}</p>
         {c.details ? <p style={{ whiteSpace: 'pre-wrap' }}>{c.details}</p> : <p className="muted">No extra details.</p>}
@@ -58,16 +61,17 @@ export function ComplaintDetailScreen() {
       </section>
 
       {error && <p role="alert" className="form-error">{error}</p>}
+      {!online && !c.pending && <p className="muted small" role="note">Status changes need a connection. Reconnect to change this complaint.</p>}
 
       {owner && (
         <section className="card" aria-label="Your options">
-          {c.status === 'open' && <button type="button" className="btn ghost" disabled={busy} onClick={() => set('closed')}>Withdraw complaint</button>}
+          {c.status === 'open' && <button type="button" className="btn ghost" disabled={busy || !online || c.pending} onClick={() => set('closed')}>Withdraw complaint</button>}
           {c.status === 'resolved' && (
             <>
               <p>Is the problem fixed?</p>
               <div className="row">
-                <button type="button" className="btn" disabled={busy} onClick={() => set('closed')}>Yes, close it</button>
-                <button type="button" className="btn ghost" disabled={busy} onClick={() => set('open')}>No, reopen</button>
+                <button type="button" className="btn" disabled={busy || !online || c.pending} onClick={() => set('closed')}>Yes, close it</button>
+                <button type="button" className="btn ghost" disabled={busy || !online || c.pending} onClick={() => set('open')}>No, reopen</button>
               </div>
             </>
           )}
@@ -79,14 +83,14 @@ export function ComplaintDetailScreen() {
         <section className="card" aria-label="Manage complaint">
           <h2>Manage</h2>
           <label className="field"><span>Status</span>
-            <select value={c.status} disabled={busy} onChange={(e) => set(e.target.value as ComplaintStatus)}>
+            <select value={c.status} disabled={busy || !online || c.pending} onChange={(e) => set(e.target.value as ComplaintStatus)}>
               {(Object.keys(STATUS_LABEL) as ComplaintStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
             </select>
           </label>
           <label className="field"><span>Assign to</span>
             <select
               value={c.assignedTo ?? ''}
-              disabled={busy}
+              disabled={busy || !online || c.pending}
               onChange={(e) => {
                 const p = people.find((x) => x.uid === e.target.value);
                 if (p) void run(() => data.assignComplaint(me, c, p));
@@ -102,8 +106,8 @@ export function ComplaintDetailScreen() {
       {me.role === 'maintenance' && mine && (
         <section className="card" aria-label="Your job">
           <div className="row">
-            {c.status !== 'inProgress' && c.status !== 'resolved' && <button type="button" className="btn" disabled={busy} onClick={() => set('inProgress')}>Start work</button>}
-            {c.status === 'inProgress' && <button type="button" className="btn" disabled={busy} onClick={() => set('resolved')}>Mark resolved</button>}
+            {c.status !== 'inProgress' && c.status !== 'resolved' && <button type="button" className="btn" disabled={busy || !online || c.pending} onClick={() => set('inProgress')}>Start work</button>}
+            {c.status === 'inProgress' && <button type="button" className="btn" disabled={busy || !online || c.pending} onClick={() => set('resolved')}>Mark resolved</button>}
             {c.status === 'resolved' && <p className="muted">Marked resolved. The resident will confirm.</p>}
           </div>
         </section>

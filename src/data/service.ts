@@ -27,7 +27,7 @@ const when = (v: unknown) => (v ? (v as Timestamp).toDate() : null);
 const byNewest = <T extends { createdAt: Date | null }>(a: T, b: T) =>
   (b.createdAt?.getTime() ?? Number.MAX_SAFE_INTEGER) - (a.createdAt?.getTime() ?? Number.MAX_SAFE_INTEGER);
 
-function toComplaint(sid: string, id: string, d: DocumentData): Complaint {
+function toComplaint(sid: string, id: string, d: DocumentData, pending = false): Complaint {
   return {
     id,
     societyId: sid,
@@ -42,6 +42,7 @@ function toComplaint(sid: string, id: string, d: DocumentData): Complaint {
     assignedToName: String(d.assignedToName ?? ''),
     createdAt: when(d.createdAt),
     updatedAt: when(d.updatedAt),
+    pending,
   };
 }
 
@@ -69,7 +70,8 @@ export function watchComplaints(me: Profile, cb: (l: Complaint[]) => void, onErr
   }
   return onSnapshot(
     q,
-    (snap) => cb(snap.docs.map((d) => toComplaint(me.societyId, d.id, d.data())).sort(byNewest)),
+    { includeMetadataChanges: true },
+    (snap) => cb(snap.docs.map((d) => toComplaint(me.societyId, d.id, d.data({ serverTimestamps: 'estimate' }), d.metadata.hasPendingWrites)).sort(byNewest)),
     onError,
   );
 }
@@ -77,7 +79,8 @@ export function watchComplaints(me: Profile, cb: (l: Complaint[]) => void, onErr
 export function watchComplaint(me: Profile, id: string, cb: (c: Complaint | null) => void, onError: (e: Error) => void) {
   return onSnapshot(
     doc(getFirebase().db, 'societies', me.societyId, 'complaints', id),
-    (snap) => cb(snap.exists() ? toComplaint(me.societyId, snap.id, snap.data()) : null),
+    { includeMetadataChanges: true },
+    (snap) => cb(snap.exists() ? toComplaint(me.societyId, snap.id, snap.data({ serverTimestamps: 'estimate' }), snap.metadata.hasPendingWrites) : null),
     onError,
   );
 }
@@ -97,6 +100,28 @@ export interface NewComplaint {
   category: ComplaintCategory;
   title: string;
   details: string;
+}
+
+type SyncListener = (message: string) => void;
+const syncListeners = new Set<SyncListener>();
+/** Told when a change made offline is later refused by the server (for example a rule says no). */
+export function onSyncProblem(l: SyncListener) {
+  syncListeners.add(l);
+  return () => { syncListeners.delete(l); };
+}
+
+/**
+ * A Firestore write only finishes once the server has confirmed it, which never happens while offline.
+ * When the device is offline we keep the write queued on the device and carry on straight away; if the
+ * server later refuses it, the person is told through onSyncProblem.
+ */
+export async function commitOfflineSafe(batch: { commit: () => Promise<void> }, failureText: string) {
+  const done = batch.commit();
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    done.catch((e) => syncListeners.forEach((l) => l(`${failureText}: ${(e as { code?: string })?.code === 'permission-denied' ? 'you are not allowed to do that.' : 'please try again.'}`)));
+    return;
+  }
+  await done;
 }
 
 /** Files the complaint and tells the admin and facility manager, in one all-or-nothing write. */
@@ -121,7 +146,7 @@ export async function createComplaint(me: Profile, input: NewComplaint): Promise
   for (const role of ['societyAdmin', 'facility']) {
     batch.set(doc(collection(db, 'societies', me.societyId, 'notifications')), notice(me, ref, `role:${role}`, 'complaintNew', `New complaint: ${title}`, body));
   }
-  await batch.commit();
+  await commitOfflineSafe(batch, `Your complaint "${title}" could not be sent`);
   return ref.id;
 }
 
@@ -173,11 +198,12 @@ export function watchAssignees(me: Profile, cb: (l: Assignee[]) => void, onError
   );
 }
 
-export function watchNotices(me: Profile, cb: (l: Notice[]) => void, onError: (e: Error) => void) {
+export function watchNotices(me: Profile, cb: (l: Notice[], fromCache: boolean) => void, onError: (e: Error) => void) {
   const col = collection(getFirebase().db, 'societies', me.societyId, 'notifications');
   const q = query(col, where('audience', 'in', [`uid:${me.uid}`, `role:${me.role}`]));
   return onSnapshot(
     q,
+    { includeMetadataChanges: true },
     (snap) =>
       cb(
         snap.docs
@@ -188,9 +214,10 @@ export function watchNotices(me: Profile, cb: (l: Notice[]) => void, onError: (e
             body: String(d.data().body ?? ''),
             complaintId: String(d.data().complaintId ?? ''),
             readBy: (d.data().readBy as string[]) ?? [],
-            createdAt: when(d.data().createdAt),
+            createdAt: when(d.data({ serverTimestamps: 'estimate' }).createdAt),
           }))
           .sort(byNewest),
+        snap.metadata.fromCache,
       ),
     onError,
   );

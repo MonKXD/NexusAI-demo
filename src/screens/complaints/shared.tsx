@@ -19,7 +19,7 @@ export function ComplaintRow({ c, showPerson }: { c: Complaint; showPerson?: boo
       <Link to={`/complaint/${c.id}`} className="complaint-row">
         <span className="row">
           <strong>{c.title}</strong>
-          <StatusChip status={c.status} />
+          <span className="chips">{c.pending && <span className="chip warn">Pending</span>}<StatusChip status={c.status} /></span>
         </span>
         <span className="muted small">
           {CATEGORY_LABEL[c.category]} · {formatWhen(c.createdAt)}

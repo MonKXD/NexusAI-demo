@@ -35,6 +35,8 @@ export interface Complaint {
   assignedToName: string;
   createdAt: Date | null; // null while the server time is still being written
   updatedAt: Date | null;
+  /** True while this device holds a change the server has not confirmed yet (for example filed offline). */
+  pending: boolean;
 }
 
 export type NoticeType = 'complaintNew' | 'complaintUpdate' | 'complaintAssigned';

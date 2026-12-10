@@ -18,7 +18,8 @@ vi.mock('../auth/AuthProvider', () => ({
 }));
 vi.mock('../firebase/config', () => ({ getFirebase: () => ({}), firebaseConfigured: true, useEmulator: false }));
 let noticeCtx: { notices: Notice[] | null; unread: number; error: string; markRead: ReturnType<typeof vi.fn> };
-vi.mock('./NoticesProvider', () => ({ useNotices: () => noticeCtx }));
+let onlineNow = true;
+vi.mock('./NoticesProvider', () => ({ useNotices: () => noticeCtx, useOnline: () => onlineNow }));
 vi.mock('./service', () => ({
   watchComplaints: vi.fn(),
   watchComplaint: vi.fn(),
@@ -31,7 +32,7 @@ vi.mock('./service', () => ({
 const P = (o: Partial<Profile>): Profile => ({ uid: 'u1', name: 'Rita Resident', email: 'r@x.co', phone: '9', societyId: 's1', flat: 'A-1', status: 'active', role: 'resident', ...o });
 const C = (o: Partial<Complaint> = {}): Complaint => ({
   id: 'c1', societyId: 's1', title: 'Lift stuck', details: 'Block B', category: 'lift', status: 'open', createdBy: 'u1', createdByName: 'Rita Resident', flat: 'A-1',
-  assignedTo: null, assignedToName: '', createdAt: new Date('2026-01-02T10:00:00'), updatedAt: new Date('2026-01-02T10:00:00'), ...o,
+  assignedTo: null, assignedToName: '', createdAt: new Date('2026-01-02T10:00:00'), updatedAt: new Date('2026-01-02T10:00:00'), pending: false, ...o,
 });
 const feed = (l: Complaint[]) => vi.mocked(data.watchComplaints).mockImplementation((_m, cb) => { cb(l); return () => {}; });
 const feedOne = (c: Complaint | null) => vi.mocked(data.watchComplaint).mockImplementation((_m, _i, cb) => { cb(c); return () => {}; });
@@ -39,6 +40,7 @@ const at = (ui: React.ReactElement, path = '/x') => render(<MemoryRouter initial
 
 beforeEach(() => {
   vi.clearAllMocks();
+  onlineNow = true;
   profile = P({});
   noticeCtx = { notices: [], unread: 0, error: '', markRead: vi.fn() };
   vi.mocked(data.watchAssignees).mockImplementation((_m, cb) => { cb([{ uid: 'm1', name: 'Manoj' }]); return () => {}; });
@@ -139,6 +141,36 @@ describe('complaint detail by role', () => {
     feedOne(null);
     at(<ComplaintDetailScreen />, '/complaint/zzz');
     expect(screen.getByRole('heading', { name: /not found/i })).toBeInTheDocument();
+  });
+});
+
+describe('offline behaviour', () => {
+  it('shows Pending on a complaint that is only saved on this device', () => {
+    feed([C({ pending: true })]);
+    at(<ComplaintsScreen />);
+    expect(screen.getByText('Pending')).toBeInTheDocument();
+  });
+  it('explains a pending complaint on its page and holds back changes', () => {
+    feedOne(C({ pending: true }));
+    at(<ComplaintDetailScreen />, '/complaint/c1');
+    expect(screen.getByText(/saved on this device/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Withdraw complaint' })).toBeDisabled();
+  });
+  it('holds back every status change while offline and says why', () => {
+    onlineNow = false;
+    profile = P({ uid: 'a1', role: 'societyAdmin' });
+    feedOne(C());
+    at(<ComplaintDetailScreen />, '/complaint/c1');
+    expect(screen.getByLabelText('Status')).toBeDisabled();
+    expect(screen.getByLabelText('Assign to')).toBeDisabled();
+    expect(screen.getByRole('note')).toHaveTextContent(/need a connection/i);
+  });
+  it('maintenance cannot start work offline either', () => {
+    onlineNow = false;
+    profile = P({ uid: 'm1', role: 'maintenance' });
+    feedOne(C({ assignedTo: 'm1' }));
+    at(<ComplaintDetailScreen />, '/complaint/c1');
+    expect(screen.getByRole('button', { name: 'Start work' })).toBeDisabled();
   });
 });
 

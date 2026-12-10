@@ -3,7 +3,7 @@
 - [x] 1. Design approved (Figma), project skeleton, theme and role navigation (tested: type check, 12 unit tests, 8 browser end-to-end tests, build; real devices untested)
 - [x] 2. Sign in, roles, approvals, security rules (tested on the local emulator: type check, 36 unit tests, 70 security-rule tests, 54 browser tests at phone and laptop size, build; real Firebase project, real emails and real devices untested)
 - [x] 3. Resident dashboard, complaints, notifications (tested on the local emulator: type check, 54 unit tests, 130 security-rule tests, 66 browser tests at phone and laptop size, build; real Firebase project, offline use and real devices untested; complaint photos and push notifications not built)
-- [ ] 4. Offline storage and sync
+- [x] 4. Offline storage and sync (tested on the local emulator: type check, 64 unit tests, 130 security-rule tests, 72 browser tests including offline filing and reload with the server cut off, build; real devices, airplane mode on a phone, and opening the app itself offline untested)
 - [ ] 5. Live sensors, ESP32 firmware, fire alarm
 - [ ] 6. Android APK tested on two phones
 - [ ] 7. Windows desktop app

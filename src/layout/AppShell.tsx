@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Lattice } from '../components/Lattice';
+import { OfflineBanner } from '../components/OfflineBanner';
 import { useRole } from '../RoleProvider';
 import { useNotices } from '../data/NoticesProvider';
 
@@ -22,6 +23,7 @@ export function AppShell() {
         ))}
       </nav>
       <main className="main">
+        <OfflineBanner />
         <Outlet />
       </main>
     </div>

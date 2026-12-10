@@ -1,6 +1,13 @@
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth';
-import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore';
+import {
+  connectFirestoreEmulator,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from 'firebase/firestore';
 
 const env = import.meta.env;
 
@@ -25,6 +32,19 @@ const realConfig = {
 /** False until the owner pastes the public Firebase settings (or turns the emulator on). */
 export const firebaseConfigured = useEmulator || Boolean(realConfig.apiKey && realConfig.projectId && realConfig.appId);
 
+/**
+ * Firestore keeps a copy of everything the person has opened on the device (IndexedDB), so screens
+ * still show data with no internet, and writes made offline are sent when the connection returns.
+ * If the browser has no IndexedDB (private mode, very old browser) it falls back to memory only.
+ */
+function openFirestore(app: FirebaseApp): Firestore {
+  try {
+    return initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+  } catch {
+    return getFirestore(app);
+  }
+}
+
 let cached: { app: FirebaseApp; auth: Auth; db: Firestore } | null = null;
 
 export function getFirebase() {
@@ -32,7 +52,7 @@ export function getFirebase() {
   if (!firebaseConfigured) throw new Error('Firebase is not configured.');
   const app = getApps()[0] ?? initializeApp(useEmulator ? emulatorConfig : (realConfig as Required<typeof realConfig>));
   const auth = getAuth(app);
-  const db = getFirestore(app);
+  const db = openFirestore(app);
   if (useEmulator) {
     connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
     connectFirestoreEmulator(db, '127.0.0.1', 8081);
