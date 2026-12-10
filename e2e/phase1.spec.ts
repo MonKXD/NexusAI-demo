@@ -28,7 +28,7 @@ test('navigation sits at the bottom on phones and at the side on laptops', async
 test('every resident tab opens, and there is no demo role switcher when signed in', async ({ page }) => {
   await signInOk(page, 'resident');
   for (const t of ['Sensors', 'Complaints', 'Alerts', 'More']) {
-    await page.getByRole('link', { name: t }).click();
+    await page.getByRole('link', { name: t, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(t);
   }
   await expect(page.getByRole('combobox', { name: 'Role' })).toHaveCount(0);

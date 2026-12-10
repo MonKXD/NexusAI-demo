@@ -7,6 +7,7 @@ import { SignInScreen } from '../screens/auth/SignInScreen';
 import { SignUpScreen } from '../screens/auth/SignUpScreen';
 import { NoticeScreen, RejectedScreen, SetupScreen, WaitingScreen } from '../screens/auth/StatusScreens';
 import { NoticesProvider } from '../data/NoticesProvider';
+import { SensorProvider } from '../sensors/SensorProvider';
 import { AuthProvider, useAuth } from './AuthProvider';
 import { dashboardFor } from './types';
 
@@ -32,11 +33,15 @@ function Gate() {
       const { profile } = state;
       if (profile.status === 'pending') return <WaitingScreen profile={profile} />;
       if (profile.status === 'rejected') return <RejectedScreen />;
+      if (profile.role === 'device')
+        return <NoticeScreen title="Sensor device account" message="This login belongs to a sensor board. It sends readings by itself and cannot be used to open the app." />;
       // key: a changed role (for example after approval) rebuilds the dashboard
       return (
         <RoleProvider key={profile.role} initial={dashboardFor(profile.role)}>
           <NoticesProvider>
-            <App />
+            <SensorProvider>
+              <App />
+            </SensorProvider>
           </NoticesProvider>
         </RoleProvider>
       );

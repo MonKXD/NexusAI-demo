@@ -8,7 +8,8 @@ export type AccountRole =
   | 'facility'
   | 'accountant'
   | 'maintenance'
-  | 'visitor';
+  | 'visitor'
+  | 'device'; // an ESP32's own login; created by hand in the Firebase console, never in the app
 export type AccountStatus = 'pending' | 'active' | 'rejected';
 
 export interface Profile {
@@ -43,6 +44,7 @@ export const STAFF_ROLES: { id: AccountRole; label: string }[] = [
 export const ROLE_LABEL: Record<AccountRole, string> = {
   superAdmin: 'Super admin',
   societyAdmin: 'Society admin',
+  device: 'Sensor device',
   ...Object.fromEntries(STAFF_ROLES.map((r) => [r.id, r.label])),
 } as Record<AccountRole, string>;
 

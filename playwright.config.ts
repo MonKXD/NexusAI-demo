@@ -23,6 +23,20 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
+      // Pretend ESP32 on the local Wi-Fi path (demo data only).
+      command: 'node tools/mock-esp32.mjs normal 8080',
+      url: 'http://127.0.0.1:8080/readings',
+      reuseExistingServer: true,
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 3_000 },
+    },
+    {
+      // A second pretend ESP32, so the phone and laptop test runs never change each other's readings.
+      command: 'node tools/mock-esp32.mjs normal 8090',
+      url: 'http://127.0.0.1:8090/readings',
+      reuseExistingServer: true,
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 3_000 },
+    },
+    {
       command: 'npx vite build --mode e2e && npx vite preview --port 4173 --strictPort',
       url: 'http://localhost:4173',
       reuseExistingServer: true,

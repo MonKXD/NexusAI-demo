@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Lattice } from '../components/Lattice';
+import { FireAlarm } from '../components/FireAlarm';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { useRole } from '../RoleProvider';
 import { useNotices } from '../data/NoticesProvider';
@@ -12,6 +13,7 @@ export function AppShell() {
   return (
     <div className="shell">
       <Lattice />
+      <FireAlarm />
       <nav className="nav" aria-label={`${role.label} navigation`}>
         <div className="nav-logo" aria-hidden="true">Nexus</div>
         {role.tabs.map((t) => (

@@ -32,3 +32,8 @@ Use the **Societies** tab to add societies. Use **Requests** to approve people a
 Firebase sends these for you. In **Authentication > Templates** you can change the wording. Emails may land in spam at first.
 
 Never put a service-account key, an admin password or any secret in this project.
+
+## Sensor device account (Phase 5)
+1. Console > Authentication > add a user for the board (email + long password).
+2. Console > Firestore > `users/<that uid>`: role `device`, status `active`, societyId `<society id>`.
+3. Put the same email, password and society id in the firmware's `secrets.h` (never in git).

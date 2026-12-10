@@ -12,3 +12,5 @@ firestore-debug.log
 ui-debug.log
 firebase-debug.log
 *.log
+
+firmware/**/secrets.h

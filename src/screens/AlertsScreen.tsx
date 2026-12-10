@@ -1,9 +1,14 @@
 import { Link } from 'react-router-dom';
+import { SourceChip } from '../components/LiveStatusCard';
 import { useNotices } from '../data/NoticesProvider';
+import { useSensors } from '../sensors/SensorProvider';
+import { chooseCurrent, fireView } from '../sensors/types';
 import { formatWhen } from '../data/types';
 import { useMe } from './complaints/shared';
 
 export function AlertsScreen() {
+  const sensors = useSensors();
+  const fire = fireView(sensors ?? chooseCurrent(null, null, 0));
   const ctx = useNotices();
   const me = useMe();
   const { notices, error } = ctx ?? { notices: null, error: '' };
@@ -15,8 +20,11 @@ export function AlertsScreen() {
     <>
       <h1>Alerts</h1>
       <section className="card" aria-labelledby="fire-h">
-        <div className="row"><h2 id="fire-h">Fire and sensor alerts</h2><span className="chip warn">No live data yet</span></div>
-        <p className="muted small">Sensor alerts start in Phase 5. Until then nothing here says everything is safe.</p>
+        <div className="row"><h2 id="fire-h">Fire status</h2><SourceChip s={sensors} /></div>
+        <strong className={`big tone-${fire.tone}`} aria-label={fire.aria}>{fire.label}</strong>
+        <p className="muted small">A status is only shown from a current sensor reading. With no reading it stays "--", never "safe".</p>
+        <button type="button" className="btn ghost" onClick={() => sensors?.startTest()} disabled={!sensors}>Run fire alarm test</button>
+        <p className="muted small">The test only plays the alarm screen and sound on this device. It is labelled TEST and alerts nobody else.</p>
       </section>
       <section className="card" aria-labelledby="notices-h">
         <h2 id="notices-h">Notices</h2>

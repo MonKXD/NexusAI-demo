@@ -4,7 +4,7 @@
 - [x] 2. Sign in, roles, approvals, security rules (tested on the local emulator: type check, 36 unit tests, 70 security-rule tests, 54 browser tests at phone and laptop size, build; real Firebase project, real emails and real devices untested)
 - [x] 3. Resident dashboard, complaints, notifications (tested on the local emulator: type check, 54 unit tests, 130 security-rule tests, 66 browser tests at phone and laptop size, build; real Firebase project, offline use and real devices untested; complaint photos and push notifications not built)
 - [x] 4. Offline storage and sync (tested on the local emulator: type check, 64 unit tests, 130 security-rule tests, 72 browser tests including offline filing and reload with the server cut off, build; real devices, airplane mode on a phone, and opening the app itself offline untested)
-- [ ] 5. Live sensors, ESP32 firmware, fire alarm
+- [x] 5. Live sensors, ESP32 firmware, fire alarm, resident dashboard (tested on the local emulator with a pretend ESP32: type check, 107 unit tests, 166 security-rule tests, 90 browser tests at phone and laptop size, build; firmware never compiled or run on a real board, pins are placeholders, TLS not pinned, board hotspot has no password, real Firebase project, real devices and push notifications untested; cloud copy goes offline after 45 s, not 10 s)
 - [ ] 6. Android APK tested on two phones
 - [ ] 7. Windows desktop app
 - [ ] 8. Community features

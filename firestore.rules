@@ -163,6 +163,39 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---- Sensors (Phase 5) ----
+    // A device is an ESP32 with its own login (role 'device', created by hand in the Firebase console).
+    // It may write only its own document. People in the society read, but never write.
+    function isDeviceOf(sid) { return activeAs(['device']) && me().societyId == sid; }
+    function canSeeSensors(sid) {
+      return isSuper() || (isMemberOf(sid) && me().role in ['resident', 'societyAdmin', 'facility', 'maintenance', 'guard', 'accountant']);
+    }
+    function numOrNull(v) { return v == null || v is number; }
+    function validReading(d, uid) {
+      return d.keys().hasOnly(['deviceId', 'uptimeMs', 'demo', 'voltage', 'current', 'power', 'energy', 'flowRate', 'totalWater', 'pressure', 'tankLevel', 'turbidityVoltage', 'fireDetected', 'receivedAt'])
+        && d.keys().hasAll(['deviceId', 'uptimeMs', 'demo', 'fireDetected', 'receivedAt'])
+        && d.deviceId == uid
+        && d.uptimeMs is number && d.uptimeMs >= 0
+        && d.demo is bool
+        && (d.fireDetected == null || d.fireDetected is bool)
+        && numOrNull(d.get('voltage', null)) && numOrNull(d.get('current', null)) && numOrNull(d.get('power', null))
+        && numOrNull(d.get('energy', null)) && numOrNull(d.get('flowRate', null)) && numOrNull(d.get('totalWater', null))
+        && numOrNull(d.get('pressure', null)) && numOrNull(d.get('turbidityVoltage', null))
+        && (d.get('tankLevel', null) == null || (d.tankLevel is number && d.tankLevel >= 0 && d.tankLevel <= 100))
+        && d.receivedAt == request.time;
+    }
+
+    match /societies/{sid}/sensorLatest/{did} {
+      allow get, list: if canSeeSensors(sid);
+      allow create, update: if isDeviceOf(sid) && did == request.auth.uid && validReading(request.resource.data, request.auth.uid);
+      allow delete: if false;
+    }
+    match /societies/{sid}/sensorHistory/{id} {
+      allow get, list: if canSeeSensors(sid);
+      allow create: if isDeviceOf(sid) && validReading(request.resource.data, request.auth.uid);
+      allow update, delete: if false;
+    }
+
     // Who did what. Append only.
     match /auditLog/{id} {
       allow create: if (isSuper() || isSocietyAdminOf(request.resource.data.societyId))

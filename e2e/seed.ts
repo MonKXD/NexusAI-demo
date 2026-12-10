@@ -19,6 +19,7 @@ export const PEOPLE = [
   { key: 'accountant', role: 'accountant', societyId: 's1', name: 'Anu Accountant' },
   { key: 'maintenance', role: 'maintenance', societyId: 's1', name: 'Manoj Maintenance' },
   { key: 'visitor', role: 'visitor', societyId: 's1', name: 'Vik Visitor' },
+  { key: 'device', role: 'device', societyId: 's1', name: 'Sensor board' },
 ] as const;
 
 export const emailOf = (key: string) => `${key}@e2e.test`;
@@ -42,7 +43,8 @@ export async function createAccount(email: string) {
   return (await res.json()).localId as string;
 }
 
-async function writeDoc(path: string, fields: Record<string, { stringValue: string }>) {
+type FsValue = Record<string, unknown>;
+export async function writeDoc(path: string, fields: Record<string, FsValue>) {
   await must(
     await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, {
       method: 'PATCH',
@@ -73,4 +75,26 @@ export async function seed() {
       flat: str('A-1'), status: str('active'), role: str(p.role),
     });
   }
+}
+
+export const MOCK = 'http://127.0.0.1:8080';
+export const setMockMode = (mode: string) => fetch(`${MOCK}/mode/${mode}`, { method: 'POST' });
+
+/** Writes a cloud sensor reading the way the ESP32 would (the emulator's owner token skips the rules; rules have their own tests). */
+export async function writeCloudReading(societyId: string, deviceUid: string, o: { fire?: boolean | null; power?: number | null; uptimeMs?: number; ageSeconds?: number; demo?: boolean }) {
+  const t = new Date(Date.now() - (o.ageSeconds ?? 0) * 1000).toISOString();
+  const n = (v: number | null | undefined) => (v === null || v === undefined ? { nullValue: null } : { doubleValue: v });
+  await writeDoc(`societies/${societyId}/sensorLatest/${deviceUid}`, {
+    deviceId: { stringValue: deviceUid }, uptimeMs: { doubleValue: o.uptimeMs ?? Date.now() % 100000 }, demo: { booleanValue: o.demo ?? true },
+    power: n(o.power === undefined ? 431 : o.power), tankLevel: n(64), voltage: n(229.8),
+    fireDetected: o.fire === undefined || o.fire === null ? { nullValue: null } : { booleanValue: o.fire },
+    receivedAt: { timestampValue: t },
+  });
+}
+
+export async function deviceUid(): Promise<string> {
+  const res = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: emailOf('device'), password: PASSWORD, returnSecureToken: true }),
+  });
+  return (await res.json()).localId as string;
 }

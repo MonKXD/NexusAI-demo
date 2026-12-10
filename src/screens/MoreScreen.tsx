@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { ROLES, ROLE_IDS } from '../roles';
 import { useRole } from '../RoleProvider';
 import { useAuthOptional } from '../auth/AuthProvider';
+import { useSensors } from '../sensors/SensorProvider';
 import { ROLE_LABEL } from '../auth/types';
 import { useTheme, type ThemeChoice } from '../theme/ThemeProvider';
 
@@ -14,6 +16,8 @@ export function MoreScreen() {
   const { choice, setChoice } = useTheme();
   const { role, setRoleId } = useRole();
   const auth = useAuthOptional();
+  const sensors = useSensors();
+  const [addr, setAddr] = useState(sensors?.address ?? '');
   const me = auth?.state.phase === 'in' ? auth.state.profile : null;
   return (
     <>
@@ -35,6 +39,15 @@ export function MoreScreen() {
           ))}
         </div>
       </section>
+      {sensors && (
+        <section className="card" aria-labelledby="sens-h">
+          <h2 id="sens-h">Sensor connection</h2>
+          <p className="muted small">Readings arrive through the cloud automatically. To also read the ESP32 directly over Wi-Fi (works without internet, on the Android and Windows apps), enter its address, for example http://192.168.4.1/readings. Leave empty for cloud only.</p>
+          <label className="field"><span>Local Wi-Fi address (optional)</span>
+            <input value={addr} onChange={(e) => setAddr(e.target.value)} inputMode="url" placeholder="http://192.168.4.1/readings" /></label>
+          <button type="button" className="btn" onClick={() => sensors.setAddress(addr)}>Save address</button>
+        </section>
+      )}
       {me && auth && (
         <section className="card" aria-labelledby="acct-h">
           <h2 id="acct-h">Account</h2>
