@@ -118,7 +118,7 @@ function ResidentHome({ me }: { me: Profile }) {
       <LiveStatusCard link="/sensors" />
       <Insights items={[...useSensorInsights(), { tag: 'Complaints', title: 'Open complaints', text: shown(open, 'open') }, unread]} />
       <Quick
-        links={[{ to: '/complaints/new', icon: 'clipboard', label: 'New complaint' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }, { to: '/sensors', icon: 'pulse', label: 'Live sensors' }]}
+        links={[{ to: '/complaints/new', icon: 'clipboard', label: 'New complaint' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }, { to: '/sensors', icon: 'pulse', label: 'Live sensors' }, { to: '/society', icon: 'grid', label: 'Society directory' }]}
         note="Visitor passes, amenity booking and bills arrive in later phases."
       />
       <section className="card" aria-labelledby="mine-h">
@@ -159,7 +159,7 @@ function StaffHome({ me }: { me: Profile }) {
       <Header me={me} place={label} />
       <LiveStatusCard />
       <Insights items={[...useSensorInsights(), third, unread]} />
-      <Quick links={[...(works ? [{ to: '/tasks', icon: 'clipboard' as const, label: 'Work list' }] : []), { to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
+      <Quick links={[...(works ? [{ to: '/tasks', icon: 'clipboard' as const, label: 'Work list' }] : []), { to: '/alerts', icon: 'bell', label: 'Read notices' }, { to: '/society', icon: 'grid', label: 'Society directory' }]} />
       {works && <ComplaintInbox limit={5} heading={me.role === 'maintenance' ? 'My tasks' : 'Complaints needing attention'} />}
       <LatestNotices />
     </>
@@ -188,7 +188,7 @@ function AdminHome({ me }: { me: Profile }) {
       <Header me={me} place="Society admin" />
       <LiveStatusCard link="/monitor" />
       <Insights items={[{ tag: 'People', title: 'Pending approvals', text: shown(pending?.length, 'waiting') }, { tag: 'Complaints', title: 'Active complaints', text: shown(open, 'active') }, ...useSensorInsights()]} />
-      <Quick links={[{ to: '/requests', icon: 'clipboard', label: 'Review people' }, { to: '/monitor', icon: 'pulse', label: 'Watch sensors' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
+      <Quick links={[{ to: '/requests', icon: 'clipboard', label: 'Review people' }, { to: '/monitor', icon: 'pulse', label: 'Watch sensors' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
       <PeopleWaiting list={pending} />
       <ComplaintInbox limit={5} heading="Complaints needing attention" />
     </>

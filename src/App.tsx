@@ -13,11 +13,14 @@ import { NewComplaintScreen } from './screens/complaints/NewComplaintScreen';
 import { ComplaintDetailScreen } from './screens/complaints/ComplaintDetailScreen';
 import { TasksScreen } from './screens/complaints/StaffComplaintsScreen';
 import { ApprovalsRoute } from './screens/ApprovalsScreen';
+import { SocietyScreen } from './screens/society/SocietyScreen';
+import { ManageScreen } from './screens/society/ManageScreen';
 
 export function App() {
   const { role } = useRole();
   const auth = useAuthOptional();
   const live = auth?.state.phase === 'in' && auth.state.profile.status === 'active';
+  const browse = live && auth?.state.phase === 'in' && !['visitor', 'superAdmin'].includes(auth.state.profile.role); // rules also refuse them
   return (
     <Routes>
       <Route element={<AppShell />}>
@@ -49,6 +52,8 @@ export function App() {
           />
         ))}
         {live && role.id === 'resident' && <Route path="/complaints/new" element={<NewComplaintScreen />} />}
+        {browse && <Route path="/society" element={<SocietyScreen />} />}
+        {browse && role.id === 'admin' && <Route path="/society/manage" element={<ManageScreen />} />}
         {live && <Route path="/complaint/:id" element={<ComplaintDetailScreen />} />}
         <Route path="*" element={<Navigate to="/home" replace />} />
       </Route>

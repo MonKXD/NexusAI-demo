@@ -74,7 +74,16 @@ export async function seed() {
       name: str(p.name), email: str(emailOf(p.key)), phone: str('9876543210'), societyId: str(p.societyId),
       flat: str('A-1'), status: str('active'), role: str(p.role),
     });
+    // Directory and contacts, the way approval writes them. Visitors, the super admin and devices are not listed.
+    if (!['visitor', 'superAdmin', 'device'].includes(p.role)) {
+      await writeDoc(`societies/${p.societyId}/directory/${uid}`, { name: str(p.name), flat: str('A-1'), role: str(p.role) });
+      await writeDoc(`societies/${p.societyId}/contacts/${uid}`, { phone: str('9876543210'), email: str(emailOf(p.key)) });
+    }
   }
+  await writeDoc('societies/s1/blocks/tower-a', { name: str('Tower A'), floorPlanUrl: str('https://example.com/tower-a-plan.pdf') });
+  await writeDoc('societies/s1/blocks/tower-b', { name: str('Tower B') });
+  await writeDoc('societies/s1/flats/a101', { block: str('Tower A'), floor: { integerValue: '1' }, number: str('A-101') });
+  await writeDoc('societies/s1/flats/a201', { block: str('Tower A'), floor: { integerValue: '2' }, number: str('A-201') });
 }
 
 export const MOCK = 'http://127.0.0.1:8080';

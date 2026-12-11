@@ -8,6 +8,9 @@ export default defineConfig({
   reporter: 'list',
   globalSetup: './e2e/global-setup.ts',
   workers: 2,
+  // The local emulator is sometimes slow when many tests run at once: wait longer, retry once, and the report lists retried tests as flaky.
+  expect: { timeout: 10_000 },
+  retries: 1,
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'off',

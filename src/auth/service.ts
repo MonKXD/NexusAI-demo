@@ -133,6 +133,12 @@ export async function decide(me: Profile, target: Profile, outcome: 'active' | '
     approvedBy: me.uid,
     approvedAt: serverTimestamp(),
   });
+  // The society directory: names and flats for neighbours, phone and email only for admin, facility and guard.
+  // Visitors are not listed. Rejected people get no entry.
+  if (outcome === 'active' && role !== 'visitor') {
+    batch.set(doc(db, 'societies', target.societyId, 'directory', target.uid), { name: target.name, flat: target.flat, role });
+    batch.set(doc(db, 'societies', target.societyId, 'contacts', target.uid), { phone: target.phone, email: target.email });
+  }
   batch.set(doc(collection(db, 'auditLog')), {
     actor: me.uid,
     societyId: target.societyId,

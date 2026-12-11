@@ -196,6 +196,58 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // ---- Society structure and directory (Phase 8a) ----
+    // Members (not visitors) can read blocks, flats and the name/flat directory. Phone numbers and emails live in
+    // `contacts`, readable only by the admin, facility manager and guard. Only the admin of the society writes them.
+    function canBrowse(sid) { return isSuper() || (isMemberOf(sid) && me().role != 'visitor'); }
+    function canSeeContacts(sid) { return isSuper() || isSocietyAdminOf(sid) || (isMemberOf(sid) && me().role in ['facility', 'guard']); }
+    function canManage(sid) { return isSuper() || isSocietyAdminOf(sid); }
+    function shortText(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+
+    match /societies/{sid}/blocks/{bid} {
+      allow get, list: if canBrowse(sid);
+      allow create, update: if canManage(sid)
+        && request.resource.data.keys().hasOnly(['name', 'floorPlanUrl'])
+        && request.resource.data.keys().hasAll(['name'])
+        && shortText(request.resource.data.name, 40)
+        && (!('floorPlanUrl' in request.resource.data)
+          || request.resource.data.floorPlanUrl == null
+          || (request.resource.data.floorPlanUrl is string && request.resource.data.floorPlanUrl.matches('^https://[^ ]{4,490}$')));
+      allow delete: if false;
+    }
+    match /societies/{sid}/flats/{fid} {
+      allow get, list: if canBrowse(sid);
+      allow create, update: if canManage(sid)
+        && request.resource.data.keys().hasOnly(['block', 'floor', 'number'])
+        && request.resource.data.keys().hasAll(['block', 'floor', 'number'])
+        && shortText(request.resource.data.block, 40)
+        && request.resource.data.floor is int && request.resource.data.floor >= -5 && request.resource.data.floor <= 200
+        && shortText(request.resource.data.number, 20);
+      allow delete: if canManage(sid);
+    }
+    match /societies/{sid}/directory/{uid} {
+      allow get, list: if canBrowse(sid);
+      allow create, update: if (canManage(sid)
+          && request.resource.data.keys().hasOnly(['name', 'flat', 'role'])
+          && request.resource.data.keys().hasAll(['name', 'flat', 'role'])
+          && shortText(request.resource.data.name, 80) && shortText(request.resource.data.flat, 20)
+          && request.resource.data.role in ['resident', 'guard', 'facility', 'accountant', 'maintenance', 'societyAdmin'])
+        // A person may fix their own name or flat, never their role.
+        || (isMemberOf(sid) && request.auth.uid == uid && exists(/databases/$(database)/documents/societies/$(sid)/directory/$(uid))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'flat'])
+          && shortText(request.resource.data.name, 80) && shortText(request.resource.data.flat, 20));
+      allow delete: if canManage(sid);
+    }
+    match /societies/{sid}/contacts/{uid} {
+      allow get, list: if canSeeContacts(sid) || (isMemberOf(sid) && request.auth.uid == uid);
+      allow create, update: if canManage(sid)
+        && request.resource.data.keys().hasOnly(['phone', 'email'])
+        && request.resource.data.keys().hasAll(['phone', 'email'])
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 20
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120;
+      allow delete: if canManage(sid);
+    }
+
     // Who did what. Append only.
     match /auditLog/{id} {
       allow create: if (isSuper() || isSocietyAdminOf(request.resource.data.societyId))
