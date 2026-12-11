@@ -2,6 +2,7 @@ import { collection, onSnapshot, query, type Timestamp } from 'firebase/firestor
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAuthOptional } from '../auth/AuthProvider';
 import type { Profile } from '../auth/types';
+import { desktop } from '../desktop/bridge';
 import { getFirebase } from '../firebase/config';
 import {
   LOCAL_POLL_MS,
@@ -30,7 +31,10 @@ export interface SensorCtx extends Current {
 }
 const Ctx = createContext<SensorCtx | null>(null);
 
-async function pollOnce(url: string): Promise<ReturnType<typeof parseReading>> {
+export async function pollOnce(url: string): Promise<ReturnType<typeof parseReading>> {
+  // In the Windows app the desktop shell makes the request (plain http to the local network only).
+  const d = desktop();
+  if (d) return parseReading(await d.fetchReadings(url));
   const res = await fetch(url, { signal: AbortSignal.timeout(2000), cache: 'no-store' });
   if (!res.ok) return null;
   return parseReading(await res.json());

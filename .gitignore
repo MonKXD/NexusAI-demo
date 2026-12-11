@@ -14,3 +14,4 @@ firebase-debug.log
 *.log
 
 firmware/**/secrets.h
+release/

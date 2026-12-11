@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { desktop } from '../desktop/bridge';
 import { createAlarm } from '../sensors/alarmSound';
 import { useSensors } from '../sensors/SensorProvider';
 import { fireView } from '../sensors/types';
@@ -20,7 +21,7 @@ export function FireAlarm() {
   const active = real || test;
   // Keep a real alarm visible even if the data goes stale after it started.
   const [latched, setLatched] = useState(false);
-  useEffect(() => { if (real) setLatched(true); }, [real]);
+  useEffect(() => { if (real) { setLatched(true); desktop()?.raiseWindow(); } }, [real]); // bring a hidden desktop window forward
   useEffect(() => { if (!real && s?.state === 'live') setLatched(false); }, [real, s?.state]);
   const showReal = real || latched;
   const show = showReal || test;

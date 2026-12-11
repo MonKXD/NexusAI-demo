@@ -11,7 +11,10 @@
     "preview": "vite preview",
     "e2e": "playwright test",
     "test:rules": "firebase emulators:exec --only firestore --project demo-nexus-rules \"vitest run -c vitest.rules.config.ts\"",
-    "android:sync": "npm run build && cap sync android"
+    "android:sync": "npm run build && cap sync android",
+    "desktop:dev": "npm run build && electron .",
+    "desktop:pack": "npm run build && electron-builder --win --publish never",
+    "test:desktop": "npm run build && xvfb-run -a playwright test -c playwright.desktop.config.ts"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.1",
@@ -31,10 +34,45 @@
     "@types/react": "^18.3.32",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "firebase-tools": "^15.38.1",
     "jsdom": "^31.0.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
+  },
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "app.nexusai.society",
+    "productName": "Nexus AI",
+    "copyright": "Nexus AI",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "build/tray.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "NexusAI-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    }
   }
 }
