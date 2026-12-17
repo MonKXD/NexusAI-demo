@@ -4,6 +4,7 @@ import { Lattice } from '../components/Lattice';
 import { FireAlarm } from '../components/FireAlarm';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { useRole } from '../RoleProvider';
+import { AlertWatcher } from '../utilities/AlertWatcher';
 import { useNotices } from '../data/NoticesProvider';
 
 // Phone: bottom bar. Laptop (>= 860 px): side menu. Same five tabs per role.
@@ -14,6 +15,7 @@ export function AppShell() {
     <div className="shell">
       <Lattice />
       <FireAlarm />
+      <AlertWatcher />
       <nav className="nav" aria-label={`${role.label} navigation`}>
         <div className="nav-logo" aria-hidden="true">Nexus</div>
         {role.tabs.map((t) => (

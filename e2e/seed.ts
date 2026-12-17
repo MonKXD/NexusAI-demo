@@ -84,6 +84,17 @@ export async function seed() {
   await writeDoc('societies/s1/blocks/tower-b', { name: str('Tower B') });
   await writeDoc('societies/s1/flats/a101', { block: str('Tower A'), floor: { integerValue: '1' }, number: str('A-101') });
   await writeDoc('societies/s1/flats/a201', { block: str('Tower A'), floor: { integerValue: '2' }, number: str('A-201') });
+  // Two spare boards that never report (their own names to edit in tests), and a few days of 2-hourly history for the charts.
+  for (const k of ['phone', 'laptop']) await writeDoc(`societies/s1/devices/board-${k}`, { label: str(`Spare board ${k}`), location: str('Store room'), retired: { booleanValue: false }, updatedBy: str('seed') });
+  const num = (v: number) => ({ doubleValue: v });
+  for (let i = 0; i < 72; i++) {
+    const t = Date.now() - (71 - i) * 2 * 3_600_000;
+    await writeDoc(`societies/s1/sensorHistory/seed-${i}`, {
+      deviceId: str('seed-board'), uptimeMs: num(i * 1000), demo: { booleanValue: false }, fireDetected: { booleanValue: false },
+      power: num(400 + 120 * Math.sin(i / 3)), energy: num(1000 + i * 1.6), totalWater: num(50000 + i * 140), tankLevel: num(60 + 20 * Math.sin(i / 5)), flowRate: num(i % 3 ? 0 : 6),
+      receivedAt: { timestampValue: new Date(t).toISOString() },
+    });
+  }
   await writeDoc('societies/s1/amenities/clubhouse', { name: str('Clubhouse'), openTime: str('06:00'), closeTime: str('22:00'), slotMinutes: { integerValue: '60' }, capacity: { integerValue: '2' }, active: { booleanValue: true } });
   await writeDoc('societies/s1/parkingSlots/r1', { label: str('R-1'), kind: str('resident'), flat: str('A-1'), occupied: { booleanValue: false }, note: str(''), updatedBy: str('seed') });
   await writeDoc('societies/s1/parkingSlots/v1', { label: str('V-1'), kind: str('visitor'), flat: str(''), occupied: { booleanValue: false }, note: str(''), updatedBy: str('seed') });

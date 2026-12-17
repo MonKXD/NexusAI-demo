@@ -154,6 +154,20 @@ service cloud.firestore {
             && request.resource.data.audience == 'uid:' + getAfter(complaintAt(sid, request.resource.data.complaintId)).data.createdBy)
         );
 
+      // Water and power alerts raised by an open app. The id carries the hour, so there is at most one notice per
+      // kind and audience per hour, and the second writer's attempt is refused. Only the admin and facility manager are told.
+      allow create: if isMemberOf(sid) && me().role in ['resident', 'societyAdmin', 'facility', 'maintenance', 'guard', 'accountant']
+        && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
+        && request.resource.data.type in ['leakAlert', 'powerAlert', 'waterAlert', 'deviceAlert']
+        && request.resource.data.complaintId == ''
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.readBy == []
+        && request.resource.data.createdAt == request.time
+        && shortText(request.resource.data.title, 120)
+        && request.resource.data.body is string && request.resource.data.body.size() <= 300
+        && ((request.resource.data.audience == 'role:societyAdmin' && nid == request.resource.data.type + '_admin_' + alertBucket(request.resource.data.type))
+          || (request.resource.data.audience == 'role:facility' && nid == request.resource.data.type + '_facility_' + alertBucket(request.resource.data.type)));
+
       // The reader may only add their own id to readBy.
       allow update: if isMemberOf(sid)
         && (resource.data.audience == 'uid:' + request.auth.uid || resource.data.audience == 'role:' + me().role)
@@ -171,6 +185,8 @@ service cloud.firestore {
       return isSuper() || (isMemberOf(sid) && me().role in ['resident', 'societyAdmin', 'facility', 'maintenance', 'guard', 'accountant']);
     }
     function numOrNull(v) { return v == null || v is number; }
+    // Leak and power notices are once an hour at most; tank and offline-board notices once every six hours.
+    function alertBucket(type) { return string(int(request.time.toMillis() / (type in ['waterAlert', 'deviceAlert'] ? 21600000 : 3600000))); }
     function validReading(d, uid) {
       return d.keys().hasOnly(['deviceId', 'uptimeMs', 'demo', 'voltage', 'current', 'power', 'energy', 'flowRate', 'totalWater', 'pressure', 'tankLevel', 'turbidityVoltage', 'fireDetected', 'receivedAt'])
         && d.keys().hasAll(['deviceId', 'uptimeMs', 'demo', 'fireDetected', 'receivedAt'])
@@ -477,6 +493,39 @@ service cloud.firestore {
           && request.resource.data.referenceAt == request.time);
 
       allow delete: if keepsBooks(sid) && resource.data.status == 'due';
+    }
+
+    // ---- Utilities (Phase 9a) ----
+    // The power limit the society wants to be told about. Everyone in the society may read it (their open app checks it).
+    match /societies/{sid}/settings/limits {
+      allow get: if canBrowse(sid);
+      allow create, update: if canManage(sid)
+        && request.resource.data.keys().hasOnly(['powerLimitW', 'tankLowPct', 'tankFullPct', 'dropPoints', 'nightFlowLpm', 'quietStart', 'quietEnd'])
+        && (!('powerLimitW' in request.resource.data) || (request.resource.data.powerLimitW is int && request.resource.data.powerLimitW >= 100 && request.resource.data.powerLimitW <= 1000000))
+        && (!('tankLowPct' in request.resource.data) || (request.resource.data.tankLowPct is int && request.resource.data.tankLowPct >= 1 && request.resource.data.tankLowPct <= 99))
+        && (!('tankFullPct' in request.resource.data) || (request.resource.data.tankFullPct is int && request.resource.data.tankFullPct >= 2 && request.resource.data.tankFullPct <= 100))
+        && (!('tankLowPct' in request.resource.data && 'tankFullPct' in request.resource.data) || request.resource.data.tankLowPct < request.resource.data.tankFullPct)
+        && (!('dropPoints' in request.resource.data) || (request.resource.data.dropPoints is int && request.resource.data.dropPoints >= 5 && request.resource.data.dropPoints <= 50))
+        && (!('nightFlowLpm' in request.resource.data) || (request.resource.data.nightFlowLpm is number && request.resource.data.nightFlowLpm >= 0.1 && request.resource.data.nightFlowLpm <= 20))
+        && ('quietStart' in request.resource.data) == ('quietEnd' in request.resource.data)
+        && (!('quietStart' in request.resource.data) || (request.resource.data.quietStart is int && request.resource.data.quietEnd is int
+          && request.resource.data.quietStart >= 0 && request.resource.data.quietStart <= 23 && request.resource.data.quietEnd >= 1 && request.resource.data.quietEnd <= 24
+          && request.resource.data.quietStart < request.resource.data.quietEnd));
+      allow delete: if canManage(sid);
+    }
+
+    // Friendly names for the ESP32 boards. A board appears by itself once it reports; this only names or hides it.
+    // Hiding does not stop the board: its login is disabled in the Firebase console.
+    match /societies/{sid}/devices/{did} {
+      allow get, list: if isStaffOf(sid) || isSuper();
+      allow create, update: if isStaffOf(sid)
+        && request.resource.data.keys().hasOnly(['label', 'location', 'retired', 'updatedBy', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['label', 'location', 'retired', 'updatedBy', 'updatedAt'])
+        && shortText(request.resource.data.label, 60)
+        && request.resource.data.location is string && request.resource.data.location.size() <= 60
+        && request.resource.data.retired is bool
+        && request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
     }
 
     // Who did what. Append only.

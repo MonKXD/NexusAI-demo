@@ -16,6 +16,9 @@ import { ApprovalsRoute } from './screens/ApprovalsScreen';
 import { VisitorsScreen } from './screens/visitors/VisitorsScreen';
 import { AmenitiesScreen } from './screens/amenities/AmenitiesScreen';
 import { ParkingScreen } from './screens/parking/ParkingScreen';
+import { WaterScreen } from './screens/utilities/WaterScreen';
+import { ElectricityScreen } from './screens/utilities/ElectricityScreen';
+import { DevicesScreen } from './screens/utilities/DevicesScreen';
 import { PaymentsScreen } from './screens/payments/PaymentsScreen';
 import { SocietyScreen } from './screens/society/SocietyScreen';
 import { ManageScreen } from './screens/society/ManageScreen';
@@ -47,6 +50,8 @@ export function App() {
                 <VisitorsScreen />
               ) : live && role.id === 'accountant' && (t.path === 'dues' || t.path === 'invoices') ? (
                 <PaymentsScreen view={t.path} />
+              ) : live && t.path === 'plant' && role.id === 'facility' ? (
+                <DevicesScreen />
               ) : live && t.path === 'alerts' ? (
                 <AlertsScreen />
               ) : t.path === 'requests' && (role.id === 'admin' || role.id === 'super') && auth ? (
@@ -64,6 +69,9 @@ export function App() {
         {browse && <Route path="/amenities" element={<AmenitiesScreen />} />}
         {browse && <Route path="/parking" element={<ParkingScreen />} />}
         {browse && (role.id === 'resident' || role.id === 'admin') && <Route path="/payments" element={<PaymentsScreen />} />}
+        {browse && <Route path="/water" element={<WaterScreen />} />}
+        {browse && <Route path="/electricity" element={<ElectricityScreen />} />}
+        {browse && (role.id === 'admin' || role.id === 'facility') && <Route path="/devices" element={<DevicesScreen />} />}
         {browse && <Route path="/society" element={<SocietyScreen />} />}
         {browse && role.id === 'admin' && <Route path="/society/manage" element={<ManageScreen />} />}
         {live && <Route path="/complaint/:id" element={<ComplaintDetailScreen />} />}

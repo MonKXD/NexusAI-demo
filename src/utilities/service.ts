@@ -1,0 +1,72 @@
+import { collection, doc, onSnapshot, orderBy, query, serverTimestamp, Timestamp, where, writeBatch, limit, type DocumentData } from 'firebase/firestore';
+import type { Profile } from '../auth/types';
+import { commitOfflineSafe } from '../data/service';
+import { getFirebase } from '../firebase/config';
+import { CLOUD_STALE_MS } from '../sensors/types';
+import { alertDocId, limitsToDoc, parseLimits, type HistoryPoint, type Limits, type SensorAlert } from './types';
+
+const col = (me: Profile, name: string) => collection(getFirebase().db, 'societies', me.societyId, name);
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** Records the board stored in the last `hours` hours (one about every 15 minutes), oldest first. */
+export function watchHistory(me: Profile, hours: number, cb: (l: HistoryPoint[]) => void, onError: (e: Error) => void) {
+  const since = Timestamp.fromMillis(Date.now() - hours * 3_600_000);
+  const q = query(col(me, 'sensorHistory'), where('receivedAt', '>=', since), orderBy('receivedAt'), limit(1000));
+  return onSnapshot(q, (s) => cb(s.docs.map((d) => {
+    const x = d.data({ serverTimestamps: 'estimate' });
+    return { t: (x.receivedAt as Timestamp).toMillis(), power: num(x.power), energy: num(x.energy), totalWater: num(x.totalWater), tankLevel: num(x.tankLevel), flowRate: num(x.flowRate), demo: x.demo === true };
+  })), onError);
+}
+
+export function watchLimits(me: Profile, cb: (l: Limits) => void, onError: (e: Error) => void) {
+  return onSnapshot(doc(getFirebase().db, 'societies', me.societyId, 'settings', 'limits'), (s) => cb(parseLimits(s.exists() ? s.data() : undefined)), onError);
+}
+/** Saves the whole settings document (only values that differ from the defaults are stored). */
+export async function saveLimits(me: Profile, limits: Limits) {
+  const batch = writeBatch(getFirebase().db);
+  batch.set(doc(getFirebase().db, 'societies', me.societyId, 'settings', 'limits'), limitsToDoc(limits));
+  await commitOfflineSafe(batch, 'The settings could not be saved');
+}
+
+/** Tells the admin and the facility manager. A refusal means another open app already did it this hour, so it is ignored. */
+export async function raiseAlert(me: Profile, a: SensorAlert, now = Date.now()) {
+  const { db } = getFirebase();
+  const batch = writeBatch(db);
+  for (const [audience, who] of [['role:societyAdmin', 'admin'], ['role:facility', 'facility']] as const) {
+    batch.set(doc(db, 'societies', me.societyId, 'notifications', alertDocId(a.type, who, now)), { audience, type: a.type, title: a.title, body: a.body, complaintId: '', by: me.uid, readBy: [], createdAt: serverTimestamp() });
+  }
+  try { await batch.commit(); } catch { /* already raised this hour, or not allowed: nothing to do */ }
+}
+
+export interface Board { id: string; label: string; location: string; retired: boolean; lastSeen: number | null; live: boolean; demo: boolean; sends: string[]; named: boolean }
+const SENSOR_LABEL: Record<string, string> = { power: 'power', voltage: 'voltage', current: 'current', energy: 'energy', flowRate: 'flow', totalWater: 'water total', pressure: 'pressure', tankLevel: 'tank level', turbidityVoltage: 'clarity', fireDetected: 'fire' };
+
+/** Every board that has reported, joined with its name. A board shows "live" only while its last upload is recent. */
+export function watchBoards(me: Profile, cb: (l: Board[]) => void, onError: (e: Error) => void) {
+  let latest: { id: string; d: DocumentData; at: number | null }[] = [];
+  let names = new Map<string, DocumentData>();
+  const emit = () => {
+    const now = Date.now();
+    const ids = new Set([...latest.map((x) => x.id), ...names.keys()]);
+    cb([...ids].map((id) => {
+      const l = latest.find((x) => x.id === id);
+      const n = names.get(id);
+      return {
+        id, label: n ? String(n.label) : '', location: n ? String(n.location ?? '') : '', retired: n?.retired === true, named: !!n,
+        lastSeen: l?.at ?? null, live: !!l && l.at !== null && now - l.at <= CLOUD_STALE_MS, demo: l?.d.demo === true,
+        sends: l ? Object.keys(SENSOR_LABEL).filter((k) => l.d[k] !== null && l.d[k] !== undefined).map((k) => SENSOR_LABEL[k]) : [],
+      };
+    }).sort((a, b) => a.id.localeCompare(b.id)));
+  };
+  const a = onSnapshot(query(col(me, 'sensorLatest')), (s) => { latest = s.docs.map((d) => ({ id: d.id, d: d.data({ serverTimestamps: 'estimate' }), at: (d.data({ serverTimestamps: 'estimate' }).receivedAt as Timestamp | null)?.toMillis?.() ?? null })); emit(); }, onError);
+  const b = onSnapshot(query(col(me, 'devices')), (s) => { names = new Map(s.docs.map((d) => [d.id, d.data()])); emit(); }, onError);
+  const t = setInterval(emit, 5000); // so "live" turns to "offline" on time
+  return () => { a(); b(); clearInterval(t); };
+}
+
+export async function saveBoard(me: Profile, id: string, label: string, location: string, retired: boolean) {
+  const batch = writeBatch(getFirebase().db);
+  batch.set(doc(getFirebase().db, 'societies', me.societyId, 'devices', id), { label: label.trim(), location: location.trim(), retired, updatedBy: me.uid, updatedAt: serverTimestamp() });
+  await commitOfflineSafe(batch, 'The board details could not be saved');
+}
+

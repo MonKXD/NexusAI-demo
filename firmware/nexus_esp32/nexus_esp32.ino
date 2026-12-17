@@ -19,7 +19,7 @@ volatile uint32_t flowPulses = 0;
 void IRAM_ATTR onFlow() { flowPulses++; }
 
 String idToken; uint32_t tokenAt = 0, deviceUid_ready = 0; String deviceUid;
-uint32_t lastUpload = 0, lastFlowMs = 0; bool lastFire = false, lastFireKnown = false;
+uint32_t lastUpload = 0, lastHistory = 0, lastFlowMs = 0; bool lastFire = false, lastFireKnown = false;
 float flowLpm = NAN, totalLitres = 0;
 
 static String num(float v, int d = 1) { return isnan(v) ? String("null") : String(v, d); }
@@ -102,12 +102,13 @@ String fieldsFromJson(const String& j) { // turns our flat JSON into Firestore R
   return out + ",\"receivedAt\":{\"timestampValue\":\"REQUEST_TIME\"}}";
 }
 
-void uploadCloud(const String& json) {
+// path is "sensorLatest/<uid>" (overwritten every upload) or "sensorHistory/<new id>" (one small record kept for the trend charts).
+void uploadCloud(const String& json, const String& path) {
   if (WiFi.status() != WL_CONNECTED) return;
   if (idToken.isEmpty() || millis() - tokenAt > 50UL * 60UL * 1000UL) { if (!signIn()) return; }
   // receivedAt must equal the server's request time: use a field transform instead of a client clock.
   String base = String("https://firestore.googleapis.com/v1/projects/") + FIREBASE_PROJECT_ID + "/databases/(default)/documents:commit";
-  String doc = String("projects/") + FIREBASE_PROJECT_ID + "/databases/(default)/documents/societies/" + SOCIETY_ID + "/sensorLatest/" + deviceUid;
+  String doc = String("projects/") + FIREBASE_PROJECT_ID + "/databases/(default)/documents/societies/" + SOCIETY_ID + "/" + path;
   String fields = fieldsFromJson(json); fields.replace(",\"receivedAt\":{\"timestampValue\":\"REQUEST_TIME\"}}", "}");
   String body = "{\"writes\":[{\"update\":{\"name\":\"" + doc + "\",\"fields\":" + fields + "},\"updateTransforms\":[{\"fieldPath\":\"receivedAt\",\"setToServerValue\":\"REQUEST_TIME\"}]}]}";
   WiFiClientSecure tls; tls.setInsecure(); // TODO(owner): pin the root CA
@@ -139,6 +140,11 @@ void loop() {
   bool changed = !lastFireKnown || fire != lastFire;
   if (changed || millis() - lastUpload >= CLOUD_UPLOAD_MS) { // fire changes upload immediately
     lastFire = fire; lastFireKnown = true; lastUpload = millis();
-    uploadCloud(readingsJson(fire, true));
+    uploadCloud(readingsJson(fire, true), String("sensorLatest/") + deviceUid);
+  }
+  // One history record every HISTORY_UPLOAD_MS (96 a day at 15 minutes) for the water and electricity charts.
+  if (millis() - lastHistory >= HISTORY_UPLOAD_MS) {
+    lastHistory = millis();
+    uploadCloud(readingsJson(fire, true), String("sensorHistory/") + deviceUid + "-" + String(esp_random(), HEX)); // random id so a reboot never reuses one
   }
 }

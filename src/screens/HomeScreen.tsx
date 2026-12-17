@@ -130,7 +130,7 @@ function ResidentHome({ me }: { me: Profile }) {
       <LiveStatusCard link="/sensors" />
       <Insights items={[...useSensorInsights(), { tag: 'Complaints', title: 'Open complaints', text: shown(open, 'open') }, { tag: 'Money', title: 'Maintenance dues', text: dues, tone: t && t.overdueCount ? 'bad' : undefined }, unread]} />
       <Quick
-        links={[{ to: '/complaints/new', icon: 'clipboard', label: 'New complaint' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }, { to: '/sensors', icon: 'pulse', label: 'Live sensors' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/visitors', icon: 'clipboard', label: 'Visitor passes' }, { to: '/amenities', icon: 'grid', label: 'Book amenity' }, { to: '/parking', icon: 'grid', label: 'Parking' }, { to: '/payments', icon: 'clipboard', label: 'Pay maintenance' }]}
+        links={[{ to: '/complaints/new', icon: 'clipboard', label: 'New complaint' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }, { to: '/sensors', icon: 'pulse', label: 'Live sensors' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/visitors', icon: 'clipboard', label: 'Visitor passes' }, { to: '/amenities', icon: 'grid', label: 'Book amenity' }, { to: '/parking', icon: 'grid', label: 'Parking' }, { to: '/payments', icon: 'clipboard', label: 'Pay maintenance' }, { to: '/water', icon: 'pulse', label: 'Water' }, { to: '/electricity', icon: 'pulse', label: 'Electricity' }]}
       />
       <section className="card" aria-labelledby="mine-h">
         <div className="row"><h2 id="mine-h">My complaints</h2><Link to="/complaints">See all</Link></div>
@@ -172,7 +172,7 @@ function StaffHome({ me }: { me: Profile }) {
       <Header me={me} place={label} />
       <LiveStatusCard />
       <Insights items={[...useSensorInsights(), third, unread]} />
-      <Quick links={[...(works ? [{ to: '/tasks', icon: 'clipboard' as const, label: 'Work list' }] : []), { to: '/alerts', icon: 'bell', label: 'Read notices' }, { to: '/society', icon: 'grid', label: 'Society directory' }, ...(me.role === 'guard' ? [{ to: '/visitors', icon: 'clipboard' as const, label: 'Scan pass' }, { to: '/parking', icon: 'grid' as const, label: 'Parking' }] : [])]} />
+      <Quick links={[...(me.role === 'facility' ? [{ to: '/water', icon: 'pulse' as const, label: 'Water' }, { to: '/electricity', icon: 'pulse' as const, label: 'Electricity' }] : []), ...(works ? [{ to: '/tasks', icon: 'clipboard' as const, label: 'Work list' }] : []), { to: '/alerts', icon: 'bell', label: 'Read notices' }, { to: '/society', icon: 'grid', label: 'Society directory' }, ...(me.role === 'guard' ? [{ to: '/visitors', icon: 'clipboard' as const, label: 'Scan pass' }, { to: '/parking', icon: 'grid' as const, label: 'Parking' }] : [])]} />
       {works && <ComplaintInbox limit={5} heading={me.role === 'maintenance' ? 'My tasks' : 'Complaints needing attention'} />}
       <LatestNotices />
     </>
@@ -201,7 +201,7 @@ function AdminHome({ me }: { me: Profile }) {
       <Header me={me} place="Society admin" />
       <LiveStatusCard link="/monitor" />
       <Insights items={[{ tag: 'People', title: 'Pending approvals', text: shown(pending?.length, 'waiting') }, { tag: 'Complaints', title: 'Active complaints', text: shown(open, 'active') }, ...useSensorInsights()]} />
-      <Quick links={[{ to: '/requests', icon: 'clipboard', label: 'Review people' }, { to: '/monitor', icon: 'pulse', label: 'Watch sensors' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/visitors', icon: 'clipboard', label: 'Visitor log' }, { to: '/amenities', icon: 'grid', label: 'Amenities' }, { to: '/parking', icon: 'grid', label: 'Parking' }, { to: '/payments', icon: 'clipboard', label: 'Payments' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
+      <Quick links={[{ to: '/requests', icon: 'clipboard', label: 'Review people' }, { to: '/monitor', icon: 'pulse', label: 'Watch sensors' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/visitors', icon: 'clipboard', label: 'Visitor log' }, { to: '/amenities', icon: 'grid', label: 'Amenities' }, { to: '/parking', icon: 'grid', label: 'Parking' }, { to: '/payments', icon: 'clipboard', label: 'Payments' }, { to: '/water', icon: 'pulse', label: 'Water' }, { to: '/electricity', icon: 'pulse', label: 'Electricity' }, { to: '/devices', icon: 'grid', label: 'Devices' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
       <PeopleWaiting list={pending} />
       <ComplaintInbox limit={5} heading="Complaints needing attention" />
     </>

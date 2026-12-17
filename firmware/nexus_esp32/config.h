@@ -23,4 +23,5 @@
 
 // ---- Timing ----
 #define CLOUD_UPLOAD_MS 15000UL    // routine cloud upload (free-quota friendly)
+#define HISTORY_UPLOAD_MS 900000UL // one history record every 15 minutes (96 writes a day)
 #define DEMO_DATA       true       // readings are from a demo setup until the app owner says otherwise
