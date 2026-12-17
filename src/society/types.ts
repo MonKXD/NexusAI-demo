@@ -1,6 +1,9 @@
 export interface Block { id: string; name: string; floorPlanUrl: string | null }
 export interface Flat { id: string; block: string; floor: number; number: string }
 export interface DirEntry { uid: string; name: string; flat: string; role: string }
+export type Relation = 'Spouse' | 'Child' | 'Parent' | 'Other';
+export const RELATIONS: Relation[] = ['Spouse', 'Child', 'Parent', 'Other'];
+export interface Member { id: string; ownerUid: string; flat: string; name: string; relation: Relation }
 export interface Contact { uid: string; phone: string; email: string }
 
 /** "A-101, A-102\nA-103" -> ["A-101","A-102","A-103"]. Trims, drops blanks and repeats, refuses very long names. */
@@ -46,4 +49,16 @@ export function filterDirectory(list: DirEntry[], q: string, roleLabel: (r: stri
   const s = q.trim().toLowerCase();
   const out = s ? list.filter((e) => [e.name, e.flat, roleLabel(e.role)].some((t) => t.toLowerCase().includes(s))) : list;
   return [...out].sort((a, b) => a.flat.localeCompare(b.flat, undefined, { numeric: true }) || a.name.localeCompare(b.name));
+}
+
+/** Household members grouped under the resident who listed them. */
+export function membersByOwner(list: Member[]): Map<string, Member[]> {
+  const m = new Map<string, Member[]>();
+  for (const x of list) m.set(x.ownerUid, [...(m.get(x.ownerUid) ?? []), x]);
+  return m;
+}
+export function checkMember(name: string): string {
+  if (!name.trim()) return 'Enter a name.';
+  if (name.trim().length > 60) return 'The name is too long (60 characters at most).';
+  return '';
 }

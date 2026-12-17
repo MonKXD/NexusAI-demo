@@ -2,7 +2,7 @@ import { collection, doc, onSnapshot, query, writeBatch } from 'firebase/firesto
 import type { Profile } from '../auth/types';
 import { commitOfflineSafe } from '../data/service';
 import { getFirebase } from '../firebase/config';
-import type { Block, Contact, DirEntry, Flat } from './types';
+import { RELATIONS, type Block, type Contact, type DirEntry, type Flat, type Member, type Relation } from './types';
 
 const col = (me: Profile, name: string) => collection(getFirebase().db, 'societies', me.societyId, name);
 
@@ -53,4 +53,20 @@ export async function removeFlat(me: Profile, flat: Flat) {
   const batch = writeBatch(db);
   batch.delete(doc(col(me, 'flats'), flat.id));
   await commitOfflineSafe(batch, 'The flat could not be removed');
+}
+
+export function watchMembers(me: Profile, cb: (l: Member[]) => void, onError: (e: Error) => void) {
+  return onSnapshot(query(col(me, 'householdMembers')), (s) => cb(s.docs.map((d) => ({ id: d.id, ownerUid: String(d.data().ownerUid), flat: String(d.data().flat), name: String(d.data().name), relation: (RELATIONS.includes(d.data().relation) ? d.data().relation : 'Other') as Relation }))), onError);
+}
+export async function addMember(me: Profile, name: string, relation: Relation) {
+  const { db } = getFirebase();
+  const batch = writeBatch(db);
+  batch.set(doc(col(me, 'householdMembers')), { ownerUid: me.uid, flat: me.flat, name: name.trim(), relation });
+  await commitOfflineSafe(batch, `${name.trim()} could not be saved`);
+}
+export async function removeMember(me: Profile, m: Member) {
+  const { db } = getFirebase();
+  const batch = writeBatch(db);
+  batch.delete(doc(col(me, 'householdMembers'), m.id));
+  await commitOfflineSafe(batch, 'The household member could not be removed');
 }

@@ -84,6 +84,9 @@ export async function seed() {
   await writeDoc('societies/s1/blocks/tower-b', { name: str('Tower B') });
   await writeDoc('societies/s1/flats/a101', { block: str('Tower A'), floor: { integerValue: '1' }, number: str('A-101') });
   await writeDoc('societies/s1/flats/a201', { block: str('Tower A'), floor: { integerValue: '2' }, number: str('A-201') });
+  await writeDoc('societies/s1/amenities/clubhouse', { name: str('Clubhouse'), openTime: str('06:00'), closeTime: str('22:00'), slotMinutes: { integerValue: '60' }, capacity: { integerValue: '2' }, active: { booleanValue: true } });
+  await writeDoc('societies/s1/parkingSlots/r1', { label: str('R-1'), kind: str('resident'), flat: str('A-1'), occupied: { booleanValue: false }, note: str(''), updatedBy: str('seed') });
+  await writeDoc('societies/s1/parkingSlots/v1', { label: str('V-1'), kind: str('visitor'), flat: str(''), occupied: { booleanValue: false }, note: str(''), updatedBy: str('seed') });
 }
 
 export const MOCK = 'http://127.0.0.1:8080';

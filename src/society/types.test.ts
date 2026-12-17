@@ -47,3 +47,16 @@ describe('filterDirectory', () => {
   });
   it('shows nobody for a search with no match', () => { expect(filterDirectory(list, 'zzz', label)).toEqual([]); });
 });
+
+describe('household members', () => {
+  it('groups by the resident who listed them, and checks names', async () => {
+    const { membersByOwner, checkMember } = await import('./types');
+    const m = (id: string, ownerUid: string) => ({ id, ownerUid, flat: 'A-1', name: id, relation: 'Child' as const });
+    const g = membersByOwner([m('a', 'u1'), m('b', 'u1'), m('c', 'u2')]);
+    expect(g.get('u1')!.map((x) => x.id)).toEqual(['a', 'b']);
+    expect(g.get('u2')!.length).toBe(1);
+    expect(checkMember('  ')).toMatch(/name/);
+    expect(checkMember('x'.repeat(61))).toMatch(/too long/);
+    expect(checkMember('Meera')).toBe('');
+  });
+});

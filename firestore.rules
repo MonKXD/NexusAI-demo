@@ -248,6 +248,182 @@ service cloud.firestore {
       allow delete: if canManage(sid);
     }
 
+    // ---- Visitor passes, amenities, parking (Phase 8b) ----
+    function isGuardOf(sid) { return activeAs(['guard']) && me().societyId == sid; }
+    function isResidentOf(sid) { return activeAs(['resident']) && me().societyId == sid; }
+    function timeOk(v) { return v is string && v.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'); }
+    function dateOk(v) { return v is string && v.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
+
+    // A pass is created by a resident, cancelled by that resident, and used (entries counted) by the guard.
+    // The QR code holds only the random document id, so it carries no personal data.
+    match /societies/{sid}/passes/{pid} {
+      allow get, list: if canManage(sid) || isGuardOf(sid) || (isMemberOf(sid) && resource.data.createdBy == request.auth.uid);
+      allow create: if isResidentOf(sid)
+        && request.resource.data.keys().hasOnly(['visitorName', 'visitorPhone', 'purpose', 'flat', 'createdBy', 'createdByName', 'validFrom', 'validUntil', 'maxEntries', 'entries', 'status', 'createdAt'])
+        && request.resource.data.keys().hasAll(['visitorName', 'purpose', 'flat', 'createdBy', 'createdByName', 'validFrom', 'validUntil', 'maxEntries', 'entries', 'status', 'createdAt'])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdByName == me().name
+        && request.resource.data.flat == me().flat
+        && shortText(request.resource.data.visitorName, 60)
+        && request.resource.data.purpose is string && request.resource.data.purpose.size() <= 80
+        && (!('visitorPhone' in request.resource.data) || (request.resource.data.visitorPhone is string && request.resource.data.visitorPhone.matches('^[0-9+ ()-]{0,20}$')))
+        && request.resource.data.validFrom is timestamp && request.resource.data.validUntil is timestamp
+        && request.resource.data.validUntil > request.resource.data.validFrom
+        && request.resource.data.validUntil <= request.resource.data.validFrom + duration.value(31, 'd')
+        && request.resource.data.validUntil > request.time
+        && request.resource.data.maxEntries is int && request.resource.data.maxEntries >= 1 && request.resource.data.maxEntries <= 100
+        && request.resource.data.entries == 0
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt == request.time;
+      allow update: if
+        // the resident cancels their own active pass
+        (isMemberOf(sid) && resource.data.createdBy == request.auth.uid && resource.data.status == 'active'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status == 'cancelled')
+        // the guard counts one entry, only inside the window, never past the limit, never on a cancelled pass
+        || (isGuardOf(sid) && resource.data.status == 'active'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['entries', 'lastEntryAt'])
+          && request.resource.data.entries == resource.data.entries + 1
+          && request.resource.data.entries <= resource.data.maxEntries
+          && request.time >= resource.data.validFrom && request.time <= resource.data.validUntil
+          && request.resource.data.lastEntryAt == request.time);
+      allow delete: if false;
+    }
+
+    // Visitor log: written by the guard only, never changed. Residents read the rows for passes they made.
+    match /societies/{sid}/visitLog/{id} {
+      allow get, list: if canManage(sid) || isGuardOf(sid) || (isMemberOf(sid) && resource.data.passOwner == request.auth.uid);
+      allow create: if isGuardOf(sid)
+        && request.resource.data.keys().hasOnly(['passId', 'passOwner', 'visitorName', 'flat', 'guardUid', 'guardName', 'result', 'reason', 'at'])
+        && request.resource.data.keys().hasAll(['passId', 'visitorName', 'guardUid', 'guardName', 'result', 'at'])
+        && request.resource.data.guardUid == request.auth.uid
+        && request.resource.data.guardName == me().name
+        && request.resource.data.result in ['entry', 'exit', 'denied']
+        && request.resource.data.at == request.time
+        && request.resource.data.passId is string && request.resource.data.passId.size() <= 60
+        && request.resource.data.visitorName is string && request.resource.data.visitorName.size() <= 60
+        && (!('reason' in request.resource.data) || (request.resource.data.reason is string && request.resource.data.reason.size() <= 80));
+      allow update, delete: if false;
+    }
+
+    // Amenities (gym, pool, clubhouse). Capacity is enforced by a counter document updated in the same
+    // all-or-nothing write as the booking, and the rules check both together.
+    match /societies/{sid}/amenities/{aid} {
+      allow get, list: if canBrowse(sid);
+      allow create, update: if canManage(sid)
+        && request.resource.data.keys().hasOnly(['name', 'openTime', 'closeTime', 'slotMinutes', 'capacity', 'active', 'cover'])
+        && request.resource.data.keys().hasAll(['name', 'openTime', 'closeTime', 'slotMinutes', 'capacity', 'active'])
+        && (!('cover' in request.resource.data) || (request.resource.data.cover is string && request.resource.data.cover.size() <= 150000 && request.resource.data.cover.matches('data:image/jpeg;base64,.*')))
+        && shortText(request.resource.data.name, 40)
+        && timeOk(request.resource.data.openTime) && timeOk(request.resource.data.closeTime)
+        && request.resource.data.closeTime > request.resource.data.openTime
+        && request.resource.data.slotMinutes is int && request.resource.data.slotMinutes >= 15 && request.resource.data.slotMinutes <= 240
+        && request.resource.data.capacity is int && request.resource.data.capacity >= 1 && request.resource.data.capacity <= 200
+        && request.resource.data.active is bool;
+      allow delete: if false;
+    }
+    function slotPath(sid, d) { return /databases/$(database)/documents/societies/$(sid)/slotCounts/$(d.amenityId + '_' + d.date + '_' + d.start); }
+    function bookingPath(sid, d) { return /databases/$(database)/documents/societies/$(sid)/bookings/$(d.amenityId + '_' + d.date + '_' + d.start + '_' + d.uid); }
+    function amenityOf(sid, id) { return get(/databases/$(database)/documents/societies/$(sid)/amenities/$(id)).data; }
+    function validBooking(sid, d) {
+      return d.keys().hasOnly(['amenityId', 'amenityName', 'date', 'start', 'end', 'uid', 'name', 'flat', 'status', 'createdAt'])
+        && d.keys().hasAll(['amenityId', 'amenityName', 'date', 'start', 'end', 'uid', 'name', 'flat', 'status', 'createdAt'])
+        && d.uid == request.auth.uid && d.name == me().name && d.flat == me().flat
+        && d.status == 'booked' && d.createdAt == request.time
+        && dateOk(d.date) && timeOk(d.start) && timeOk(d.end) && d.end > d.start
+        && amenityOf(sid, d.amenityId).active == true
+        && d.start >= amenityOf(sid, d.amenityId).openTime && d.end <= amenityOf(sid, d.amenityId).closeTime
+        && d.amenityName == amenityOf(sid, d.amenityId).name;
+    }
+
+    match /societies/{sid}/slotCounts/{slot} {
+      allow get, list: if canBrowse(sid);
+      // count goes up by one with a booking that becomes "booked" in the same write, never above capacity
+      allow create: if isResidentOf(sid)
+        && request.resource.data.keys().hasOnly(['amenityId', 'date', 'start', 'count'])
+        && slot == request.resource.data.amenityId + '_' + request.resource.data.date + '_' + request.resource.data.start
+        && request.resource.data.count == 1
+        && amenityOf(sid, request.resource.data.amenityId).capacity >= 1
+        && getAfter(bookingPath(sid, { 'amenityId': request.resource.data.amenityId, 'date': request.resource.data.date, 'start': request.resource.data.start, 'uid': request.auth.uid })).data.status == 'booked';
+      allow update: if isResidentOf(sid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count'])
+        && (
+          (request.resource.data.count == resource.data.count + 1
+            && request.resource.data.count <= amenityOf(sid, resource.data.amenityId).capacity
+            && getAfter(bookingPath(sid, { 'amenityId': resource.data.amenityId, 'date': resource.data.date, 'start': resource.data.start, 'uid': request.auth.uid })).data.status == 'booked'
+            && (!exists(bookingPath(sid, { 'amenityId': resource.data.amenityId, 'date': resource.data.date, 'start': resource.data.start, 'uid': request.auth.uid }))
+              || get(bookingPath(sid, { 'amenityId': resource.data.amenityId, 'date': resource.data.date, 'start': resource.data.start, 'uid': request.auth.uid })).data.status == 'cancelled'))
+          ||
+          (request.resource.data.count == resource.data.count - 1 && request.resource.data.count >= 0
+            && get(bookingPath(sid, { 'amenityId': resource.data.amenityId, 'date': resource.data.date, 'start': resource.data.start, 'uid': request.auth.uid })).data.status == 'booked'
+            && getAfter(bookingPath(sid, { 'amenityId': resource.data.amenityId, 'date': resource.data.date, 'start': resource.data.start, 'uid': request.auth.uid })).data.status == 'cancelled')
+        );
+      allow delete: if false;
+    }
+
+    match /societies/{sid}/bookings/{bid} {
+      // A booking id ends with the booker's uid, so you can check for your own booking even before it exists (the booking transaction does).
+      allow get: if canManage(sid) || (isMemberOf(sid) && bid.matches('.*_' + request.auth.uid));
+      allow list: if canManage(sid) || (isMemberOf(sid) && resource.data.uid == request.auth.uid);
+      allow create: if isResidentOf(sid) && validBooking(sid, request.resource.data)
+        && bid == request.resource.data.amenityId + '_' + request.resource.data.date + '_' + request.resource.data.start + '_' + request.auth.uid
+        && getAfter(slotPath(sid, request.resource.data)).data.count <= amenityOf(sid, request.resource.data.amenityId).capacity
+        && getAfter(slotPath(sid, request.resource.data)).data.count == (exists(slotPath(sid, request.resource.data)) ? get(slotPath(sid, request.resource.data)).data.count + 1 : 1);
+      allow update: if isResidentOf(sid) && resource.data.uid == request.auth.uid && (
+        // cancel your own booking, with the counter going down in the same write
+        (resource.data.status == 'booked' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status == 'cancelled'
+          && getAfter(slotPath(sid, resource.data)).data.count == get(slotPath(sid, resource.data)).data.count - 1)
+        // book the same slot again after cancelling
+        || (resource.data.status == 'cancelled' && validBooking(sid, request.resource.data)
+          && bid == request.resource.data.amenityId + '_' + request.resource.data.date + '_' + request.resource.data.start + '_' + request.auth.uid
+          && getAfter(slotPath(sid, request.resource.data)).data.count <= amenityOf(sid, request.resource.data.amenityId).capacity
+          && getAfter(slotPath(sid, request.resource.data)).data.count == get(slotPath(sid, request.resource.data)).data.count + 1)
+      );
+      allow delete: if false;
+    }
+
+    // Parking is MANUAL for now: slots, assignment to flats, and a manual in/out mark for visitor slots.
+    match /societies/{sid}/parkingSlots/{pid} {
+      allow get, list: if canBrowse(sid);
+      allow create, update: if canManage(sid)
+        && request.resource.data.keys().hasOnly(['label', 'kind', 'flat', 'occupied', 'note', 'passId', 'visitorName', 'updatedBy', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['label', 'kind', 'flat', 'occupied', 'note', 'updatedBy', 'updatedAt'])
+        && (!('passId' in request.resource.data) || (request.resource.data.passId is string && request.resource.data.passId.size() <= 60))
+        && (!('visitorName' in request.resource.data) || (request.resource.data.visitorName is string && request.resource.data.visitorName.size() <= 60))
+        && shortText(request.resource.data.label, 20)
+        && request.resource.data.kind in ['resident', 'visitor']
+        && request.resource.data.flat is string && request.resource.data.flat.size() <= 20
+        && request.resource.data.occupied is bool
+        && request.resource.data.note is string && request.resource.data.note.size() <= 40
+        && request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedAt == request.time;
+      allow update: if isGuardOf(sid) && resource.data.kind == 'visitor'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['occupied', 'note', 'passId', 'visitorName', 'updatedBy', 'updatedAt'])
+        && (!('passId' in request.resource.data) || (request.resource.data.passId is string && request.resource.data.passId.size() <= 60))
+        && (!('visitorName' in request.resource.data) || (request.resource.data.visitorName is string && request.resource.data.visitorName.size() <= 60))
+        && request.resource.data.occupied is bool
+        && request.resource.data.note is string && request.resource.data.note.size() <= 40
+        && request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedAt == request.time;
+      allow delete: if canManage(sid);
+    }
+
+    // Household members (spouse, children...) that a resident lists for their own flat. Names and relations only.
+    match /societies/{sid}/householdMembers/{mid} {
+      allow get, list: if canBrowse(sid);
+      allow create: if isResidentOf(sid)
+        && request.resource.data.keys().hasOnly(['ownerUid', 'flat', 'name', 'relation'])
+        && request.resource.data.keys().hasAll(['ownerUid', 'flat', 'name', 'relation'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.flat == me().flat
+        && shortText(request.resource.data.name, 60)
+        && request.resource.data.relation in ['Spouse', 'Child', 'Parent', 'Other'];
+      allow update: if isResidentOf(sid) && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'relation'])
+        && shortText(request.resource.data.name, 60)
+        && request.resource.data.relation in ['Spouse', 'Child', 'Parent', 'Other'];
+      allow delete: if (isResidentOf(sid) && resource.data.ownerUid == request.auth.uid) || canManage(sid);
+    }
+
     // Who did what. Append only.
     match /auditLog/{id} {
       allow create: if (isSuper() || isSocietyAdminOf(request.resource.data.societyId))

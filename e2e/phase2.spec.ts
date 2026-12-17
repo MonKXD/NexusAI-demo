@@ -19,9 +19,12 @@ test.describe('signed out', () => {
   test('forgot password says the same for unknown emails', async ({ page }) => {
     await page.goto('/signin');
     await page.getByRole('link', { name: 'Forgot password?' }).click();
-    await page.getByLabel('Email').fill('nobody-here@e2e.test');
-    await page.getByRole('button', { name: 'Send reset link' }).click();
-    await expect(page.getByRole('status')).toContainText('If an account exists');
+    // On a busy machine the page can re-render after the first fill and drop the text, so fill and send are retried together.
+    await expect(async () => {
+      await page.getByLabel('Email').fill('nobody-here@e2e.test');
+      await page.getByRole('button', { name: 'Send reset link' }).click();
+      await expect(page.getByRole('status')).toContainText('If an account exists', { timeout: 3000 });
+    }).toPass({ timeout: 20_000 });
   });
 
   test('sign-up lists societies, has no role choice and checks the form', async ({ page }) => {

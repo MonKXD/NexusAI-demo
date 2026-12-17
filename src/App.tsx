@@ -13,6 +13,9 @@ import { NewComplaintScreen } from './screens/complaints/NewComplaintScreen';
 import { ComplaintDetailScreen } from './screens/complaints/ComplaintDetailScreen';
 import { TasksScreen } from './screens/complaints/StaffComplaintsScreen';
 import { ApprovalsRoute } from './screens/ApprovalsScreen';
+import { VisitorsScreen } from './screens/visitors/VisitorsScreen';
+import { AmenitiesScreen } from './screens/amenities/AmenitiesScreen';
+import { ParkingScreen } from './screens/parking/ParkingScreen';
 import { SocietyScreen } from './screens/society/SocietyScreen';
 import { ManageScreen } from './screens/society/ManageScreen';
 
@@ -39,6 +42,8 @@ export function App() {
                 <TasksScreen />
               ) : live && ((t.path === 'sensors' && role.id === 'resident') || (t.path === 'monitor' && (role.id === 'admin' || role.id === 'super'))) ? (
                 <SensorsScreen title={t.label === 'Monitor' ? 'Monitor' : 'Sensors'} />
+              ) : live && t.path === 'visitors' && role.id === 'guard' ? (
+                <VisitorsScreen />
               ) : live && t.path === 'alerts' ? (
                 <AlertsScreen />
               ) : t.path === 'requests' && (role.id === 'admin' || role.id === 'super') && auth ? (
@@ -52,6 +57,9 @@ export function App() {
           />
         ))}
         {live && role.id === 'resident' && <Route path="/complaints/new" element={<NewComplaintScreen />} />}
+        {browse && role.id !== 'guard' && <Route path="/visitors" element={<VisitorsScreen />} />}
+        {browse && <Route path="/amenities" element={<AmenitiesScreen />} />}
+        {browse && <Route path="/parking" element={<ParkingScreen />} />}
         {browse && <Route path="/society" element={<SocietyScreen />} />}
         {browse && role.id === 'admin' && <Route path="/society/manage" element={<ManageScreen />} />}
         {live && <Route path="/complaint/:id" element={<ComplaintDetailScreen />} />}
