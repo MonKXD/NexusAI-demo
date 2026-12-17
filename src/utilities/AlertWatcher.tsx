@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuthOptional } from '../auth/AuthProvider';
 import { useSensors } from '../sensors/SensorProvider';
+import { watchCameras } from '../cameras/service';
+import { offlineCameraAlert, type Camera } from '../cameras/types';
 import { raiseAlert, watchBoards, watchLimits, type Board } from './service';
 import { DEFAULT_LIMITS, detectAlerts, hourBucket, offlineBoards, type SensorAlert, type Sample } from './types';
 
@@ -9,7 +11,7 @@ const WATCHERS = ['resident', 'societyAdmin', 'facility', 'maintenance', 'guard'
 
 /**
  * Renders nothing. While the app is open it keeps the last 15 minutes of LIVE readings and raises leak, tank and power notices.
- * The admin's and facility manager's app also raises a notice when a board has been quiet for 10 minutes.
+ * The admin's and facility manager's app also raises a notice when a board has been quiet for 10 minutes or a camera phone for 5.
  * It cannot work while every app is closed (no Cloud Functions on the free plan). Demo readings never raise an alert.
  */
 export function AlertWatcher() {
@@ -18,6 +20,7 @@ export function AlertWatcher() {
   const me = auth?.state.phase === 'in' && auth.state.profile.status === 'active' && WATCHERS.includes(auth.state.profile.role) ? auth.state.profile : null;
   const [limits, setLimits] = useState(DEFAULT_LIMITS);
   const [boards, setBoards] = useState<Board[]>([]);
+  const [cams, setCams] = useState<Camera[]>([]);
   const staff = !!me && (me.role === 'societyAdmin' || me.role === 'facility');
   const buf = useRef<Sample[]>([]);
   const raised = useRef(new Set<string>());
@@ -40,6 +43,15 @@ export function AlertWatcher() {
     const t = setInterval(check, 30_000);
     return () => clearInterval(t);
   }, [boards, staff]);
+
+  useEffect(() => (me && staff ? watchCameras(me, setCams, () => setCams([])) : undefined), [me?.uid, me?.societyId, staff]);
+  useEffect(() => {
+    if (!staff) return;
+    const check = () => { const a = offlineCameraAlert(cams, Date.now()); if (a) fire(a, Date.now()); };
+    check();
+    const t = setInterval(check, 30_000);
+    return () => clearInterval(t);
+  }, [cams, staff]);
 
   const reading = sensors?.state === 'live' ? sensors.reading : null;
   const seen = sensors?.lastSeen ?? null;

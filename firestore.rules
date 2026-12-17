@@ -158,7 +158,7 @@ service cloud.firestore {
       // kind and audience per hour, and the second writer's attempt is refused. Only the admin and facility manager are told.
       allow create: if isMemberOf(sid) && me().role in ['resident', 'societyAdmin', 'facility', 'maintenance', 'guard', 'accountant']
         && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
-        && request.resource.data.type in ['leakAlert', 'powerAlert', 'waterAlert', 'deviceAlert']
+        && request.resource.data.type in ['leakAlert', 'powerAlert', 'waterAlert', 'deviceAlert', 'cameraAlert']
         && request.resource.data.complaintId == ''
         && request.resource.data.by == request.auth.uid
         && request.resource.data.readBy == []
@@ -186,7 +186,7 @@ service cloud.firestore {
     }
     function numOrNull(v) { return v == null || v is number; }
     // Leak and power notices are once an hour at most; tank and offline-board notices once every six hours.
-    function alertBucket(type) { return string(int(request.time.toMillis() / (type in ['waterAlert', 'deviceAlert'] ? 21600000 : 3600000))); }
+    function alertBucket(type) { return string(int(request.time.toMillis() / (type in ['waterAlert', 'deviceAlert', 'cameraAlert'] ? 21600000 : 3600000))); }
     function validReading(d, uid) {
       return d.keys().hasOnly(['deviceId', 'uptimeMs', 'demo', 'voltage', 'current', 'power', 'energy', 'flowRate', 'totalWater', 'pressure', 'tankLevel', 'turbidityVoltage', 'fireDetected', 'receivedAt'])
         && d.keys().hasAll(['deviceId', 'uptimeMs', 'demo', 'fireDetected', 'receivedAt'])
@@ -526,6 +526,103 @@ service cloud.firestore {
         && request.resource.data.retired is bool
         && request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedAt == request.time;
       allow delete: if false;
+    }
+
+
+    // ---- Cameras (Phase 10a): a phone shows live video to staff. Nothing is recorded or stored: only the set-up messages
+    // (WebRTC offer, answer and network candidates) pass through here, and they are deleted when the viewer leaves.
+    function isCamMember(sid) { return isMemberOf(sid) && me().role != 'visitor'; }
+    function canWatch(sid) { return isStaffOf(sid) || (activeAs(['guard']) && me().societyId == sid); }
+    function cameraPath(sid, cid) { return /databases/$(database)/documents/societies/$(sid)/cameras/$(cid); }
+    function pairingPath(sid, code) { return /databases/$(database)/documents/societies/$(sid)/cameraPairing/$(code); }
+    function isCameraPhone(sid, cid) { return isCamMember(sid) && get(cameraPath(sid, cid)).data.cameraUid == request.auth.uid; }
+    function callPath(sid, cid, callId) { return /databases/$(database)/documents/societies/$(sid)/cameras/$(cid)/calls/$(callId); }
+    function sdpOk(m, kind) { return m is map && m.keys().hasOnly(['type', 'sdp']) && m.type == kind && m.sdp is string && m.sdp.size() > 0 && m.sdp.size() <= 20000; }
+    function codeOk(c) { return c is string && c.matches('[0-9]{6}'); }
+
+    match /societies/{sid}/cameras/{cid} {
+      allow list: if canWatch(sid);
+      allow get: if canWatch(sid) || (isCamMember(sid) && resource.data.cameraUid == request.auth.uid);
+      allow create: if isSocietyAdminOf(sid)
+        && request.resource.data.keys().hasOnly(['name', 'location', 'cameraUid', 'pairCode', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasAll(['name', 'location', 'cameraUid', 'pairCode', 'createdBy', 'createdAt'])
+        && shortText(request.resource.data.name, 60)
+        && request.resource.data.location is string && request.resource.data.location.size() <= 60
+        && request.resource.data.cameraUid == '' && request.resource.data.pairCode == ''
+        && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time;
+      allow update: if
+        // The admin renames it, issues a pairing code, or unpairs the phone.
+        (isSocietyAdminOf(sid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'location', 'cameraUid', 'pairCode', 'lastSeen'])
+          && (!('lastSeen' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.lastSeen == null)
+          && shortText(request.resource.data.name, 60)
+          && request.resource.data.location is string && request.resource.data.location.size() <= 60
+          && (request.resource.data.cameraUid == '' || request.resource.data.cameraUid == resource.data.cameraUid)
+          && (request.resource.data.pairCode == '' || codeOk(request.resource.data.pairCode)))
+        // A phone takes the camera with a valid, unused, unexpired code, in the same batch that marks the code used.
+        || (isCamMember(sid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cameraUid'])
+          && resource.data.cameraUid == '' && resource.data.pairCode != ''
+          && request.resource.data.cameraUid == request.auth.uid
+          && get(pairingPath(sid, resource.data.pairCode)).data.cameraId == cid
+          && get(pairingPath(sid, resource.data.pairCode)).data.used == false
+          && get(pairingPath(sid, resource.data.pairCode)).data.expires > request.time
+          && getAfter(pairingPath(sid, resource.data.pairCode)).data.claimedBy == request.auth.uid)
+        // The camera phone says it is still sending (a time) or that it has stopped (null).
+        || (isCamMember(sid) && resource.data.cameraUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen'])
+          && (request.resource.data.lastSeen == request.time || request.resource.data.lastSeen == null));
+      allow delete: if isSocietyAdminOf(sid);
+
+      // One call per watching session. The id is random; viewerUid says who started it.
+      match /calls/{callId} {
+        allow get: if (canWatch(sid) && resource.data.viewerUid == request.auth.uid) || isCameraPhone(sid, cid);
+        allow list: if isCameraPhone(sid, cid);
+        allow create: if canWatch(sid)
+          && request.resource.data.keys().hasOnly(['viewerUid', 'offer', 'createdAt'])
+          && request.resource.data.viewerUid == request.auth.uid
+          && sdpOk(request.resource.data.offer, 'offer')
+          && request.resource.data.createdAt == request.time;
+        allow update: if isCameraPhone(sid, cid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer'])
+          && sdpOk(request.resource.data.answer, 'answer');
+        allow delete: if (canWatch(sid) && resource.data.viewerUid == request.auth.uid) || isCameraPhone(sid, cid) || isSocietyAdminOf(sid);
+
+        match /viewerCandidates/{id} {
+          allow create: if canWatch(sid) && get(callPath(sid, cid, callId)).data.viewerUid == request.auth.uid
+            && request.resource.data.keys().hasOnly(['data']) && request.resource.data.data is string && request.resource.data.data.size() <= 2000;
+          allow get, list: if isCameraPhone(sid, cid) || (canWatch(sid) && get(callPath(sid, cid, callId)).data.viewerUid == request.auth.uid);
+          allow delete: if isCameraPhone(sid, cid) || (canWatch(sid) && get(callPath(sid, cid, callId)).data.viewerUid == request.auth.uid);
+          allow update: if false;
+        }
+        match /cameraCandidates/{id} {
+          allow create: if isCameraPhone(sid, cid)
+            && request.resource.data.keys().hasOnly(['data']) && request.resource.data.data is string && request.resource.data.data.size() <= 2000;
+          allow get, list: if isCameraPhone(sid, cid) || (canWatch(sid) && get(callPath(sid, cid, callId)).data.viewerUid == request.auth.uid);
+          allow delete: if isCameraPhone(sid, cid) || (canWatch(sid) && get(callPath(sid, cid, callId)).data.viewerUid == request.auth.uid);
+          allow update: if false;
+        }
+      }
+    }
+
+    // A pairing code lives 10 minutes and works once. It can be fetched by its exact number (members only), never listed.
+    match /societies/{sid}/cameraPairing/{code} {
+      allow get: if isCamMember(sid);
+      allow list: if false;
+      allow create: if isSocietyAdminOf(sid) && codeOk(code)
+        && request.resource.data.keys().hasOnly(['cameraId', 'expires', 'used', 'claimedBy', 'createdBy'])
+        && request.resource.data.keys().hasAll(['cameraId', 'expires', 'used', 'claimedBy', 'createdBy'])
+        && request.resource.data.cameraId is string && exists(cameraPath(sid, request.resource.data.cameraId))
+        && request.resource.data.expires is timestamp
+        && request.resource.data.expires > request.time && request.resource.data.expires <= request.time + duration.value(11, 'm')
+        && request.resource.data.used == false && request.resource.data.claimedBy == ''
+        && request.resource.data.createdBy == request.auth.uid
+        && getAfter(cameraPath(sid, request.resource.data.cameraId)).data.pairCode == code;
+      allow update: if isCamMember(sid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'claimedBy'])
+        && resource.data.used == false && resource.data.expires > request.time
+        && request.resource.data.used == true && request.resource.data.claimedBy == request.auth.uid;
+      allow delete: if isSocietyAdminOf(sid);
     }
 
     // Who did what. Append only.

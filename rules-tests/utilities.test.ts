@@ -11,7 +11,7 @@ const USERS: Record<string, Record<string, unknown>> = {
 };
 const ctx = (u: string) => env.authenticatedContext(u, { email: `${u}@example.com` }).firestore();
 const at = (u: string, path: string) => doc(ctx(u), path);
-const bucket = (type = 'leakAlert') => Math.floor(Date.now() / (type === 'waterAlert' || type === 'deviceAlert' ? 6 * 3_600_000 : 3_600_000));
+const bucket = (type = 'leakAlert') => Math.floor(Date.now() / (type === 'waterAlert' || type === 'deviceAlert' || type === 'cameraAlert' ? 6 * 3_600_000 : 3_600_000));
 
 beforeAll(async () => { env = await initializeTestEnvironment({ projectId: 'demo-nexus-rules', firestore: { rules: readFileSync('firestore.rules', 'utf8') } }); });
 afterAll(async () => env.cleanup());

@@ -6,9 +6,11 @@ const raise = vi.fn();
 let limit: number | null = null;
 let tankLow: number | null = null;
 let boards: unknown[] = [];
+let cameras: unknown[] = [];
 let sensors: unknown = null;
 let role = 'resident';
 vi.mock('./service', () => ({ raiseAlert: (...a: unknown[]) => raise(...a), watchLimits: (_m: unknown, cb: (l: unknown) => void) => { cb({ powerLimitW: limit, tankLowPct: tankLow, tankFullPct: null, dropPoints: 15, nightFlowLpm: 0.5, quietStart: 0, quietEnd: 5 }); return () => {}; }, watchBoards: (_m: unknown, cb: (b: unknown[]) => void) => { cb(boards); return () => {}; } }));
+vi.mock('../cameras/service', () => ({ watchCameras: (_m: unknown, cb: (b: unknown[]) => void) => { cb(cameras); return () => {}; } }));
 vi.mock('../sensors/SensorProvider', () => ({ useSensors: () => sensors }));
 vi.mock('../auth/AuthProvider', () => ({ useAuthOptional: () => ({ state: { phase: 'in', profile: { uid: 'u1', societyId: 's1', status: 'active', role } } }) }));
 import { AlertWatcher } from './AlertWatcher';
@@ -16,7 +18,7 @@ import { AlertWatcher } from './AlertWatcher';
 const rd = (o: Partial<Reading> = {}): Reading => ({ deviceId: 'd', uptimeMs: 1, demo: false, voltage: null, current: null, power: null, energy: null, flowRate: null, totalWater: null, pressure: null, tankLevel: null, turbidityVoltage: null, fireDetected: false, ...o });
 const live = (reading: Reading, lastSeen: number) => ({ state: 'live', reading, lastSeen, source: 'cloud' });
 
-beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2030-01-02T14:00:00')); raise.mockClear(); limit = null; tankLow = null; boards = []; role = 'resident'; });
+beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2030-01-02T14:00:00')); raise.mockClear(); limit = null; tankLow = null; boards = []; cameras = []; role = 'resident'; });
 afterEach(() => vi.useRealTimers());
 
 function feed(levels: (Partial<Reading>)[], gapMs: number, demo = false) {
@@ -71,6 +73,16 @@ describe('AlertWatcher', () => {
   it('does not mention hidden, demo or never-reported boards', () => {
     boards = [{ id: 'b1', label: 'A', lastSeen: Date.now() - 20 * 60_000, demo: false, retired: true }, { id: 'b2', label: 'B', lastSeen: Date.now() - 20 * 60_000, demo: true, retired: false }, { id: 'b3', label: 'C', lastSeen: null, demo: false, retired: false }];
     role = 'facility';
+    render(<AlertWatcher />);
+    expect(raise).not.toHaveBeenCalled();
+  });
+  it('the admin\'s app tells about a camera phone that went quiet, once; a resident\'s app does not', () => {
+    cameras = [{ id: 'c1', name: 'Main gate', location: '', cameraUid: 'u9', pairCode: '', lastSeen: Date.now() - 20 * 60_000 }];
+    role = 'societyAdmin';
+    render(<AlertWatcher />);
+    expect(raise).toHaveBeenCalledTimes(1);
+    expect(raise.mock.calls[0][1]).toMatchObject({ kind: 'cameraOffline', type: 'cameraAlert' });
+    raise.mockClear(); role = 'resident';
     render(<AlertWatcher />);
     expect(raise).not.toHaveBeenCalled();
   });

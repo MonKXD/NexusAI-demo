@@ -1,0 +1,167 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import type { Profile } from '../../auth/types';
+import { createCamera, issuePairing, removeCamera, unpairCamera, watchCameras, watchLive, type Session, type ViewState } from '../../cameras/service';
+import { saveSnapshot } from '../../cameras/snapshot';
+import { MAX_TILES, PAIR_MINUTES, cameraOnline, type Camera } from '../../cameras/types';
+import { useMe } from '../complaints/shared';
+
+const STATE_TEXT: Record<ViewState, string> = {
+  connecting: 'Connecting…',
+  live: 'Live',
+  'no-answer': 'The camera phone did not answer. Check that its Cameras screen says "Sharing" and that it has a connection.',
+  failed: 'The video could not connect. Some networks block direct video, because this app has no relay server. Try both devices on the same Wi-Fi.',
+  ended: 'Stopped',
+};
+
+function LiveView({ me, cam, onClose, compact = false }: { me: Profile; cam: Camera; onClose: () => void; compact?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const [state, setState] = useState<ViewState>('connecting');
+  const [err, setErr] = useState('');
+  const [note, setNote] = useState('');
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    let session: Session | null = null;
+    let cancelled = false;
+    watchLive(me, cam.id, (s) => { if (video.current) video.current.srcObject = s; }, setState)
+      .then((s) => { if (cancelled) s.stop(); else session = s; })
+      .catch(() => setErr('Could not start watching. Check your connection.'));
+    return () => { cancelled = true; session?.stop(); };
+  }, [me.uid, me.societyId, cam.id]);
+  useEffect(() => {
+    const on = () => { const f = document.fullscreenElement === box.current; setFull(f); if (!f) { try { (screen.orientation as unknown as { unlock?: () => void })?.unlock?.(); } catch { /* not supported */ } } };
+    document.addEventListener('fullscreenchange', on);
+    return () => document.removeEventListener('fullscreenchange', on);
+  }, []);
+  const toggleFull = async () => {
+    try {
+      if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+      await box.current?.requestFullscreen();
+      try { await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.('landscape'); } catch { /* landscape lock is not available everywhere: the picture still fills the screen */ }
+    } catch { setNote('Full screen is not available here.'); }
+  };
+  const snap = () => setNote(video.current && saveSnapshot(video.current, cam.name) ? 'Picture saved to this device.' : 'No picture to save yet.');
+  return (
+    <div ref={box} className={`card cam-box${compact ? ' compact' : ''}${full ? ' full' : ''}`} role="region" aria-label={`Live view of ${cam.name}`}>
+      <div className="row"><strong>{cam.name}</strong><span className={`chip ${state === 'live' ? 'ok' : state === 'connecting' ? 'muted' : 'bad'}`}>{state === 'live' ? 'Live' : state === 'connecting' ? 'Connecting' : 'Not live'}</span></div>
+      <video ref={video} className="cam-video" autoPlay playsInline muted aria-label={`Video from ${cam.name}`} />
+      <p className="muted small" role="status">{err || STATE_TEXT[state]}</p>
+      <div className="chips">
+        <button type="button" className="btn ghost" onClick={snap} disabled={state !== 'live'}>Save picture</button>
+        {typeof document !== 'undefined' && document.fullscreenEnabled && <button type="button" className="btn ghost" onClick={() => void toggleFull()}>{full ? 'Exit full screen' : 'Full screen'}</button>}
+        <button type="button" className="btn ghost" onClick={onClose}>Stop watching</button>
+      </div>
+      {note && <p className="muted small" role="status">{note}</p>}
+    </div>
+  );
+}
+
+/** Every camera on one screen. Online cameras connect by themselves (the first few); the rest wait for a tap. */
+function Dashboard({ me, cams, now }: { me: Profile; cams: Camera[]; now: number }) {
+  const [manual, setManual] = useState<string[]>([]);
+  const [stopped, setStopped] = useState<string[]>([]);
+  const online = cams.filter((c) => cameraOnline(c, now));
+  const auto = online.slice(0, MAX_TILES).map((c) => c.id);
+  const shown = (c: Camera) => cameraOnline(c, now) && !stopped.includes(c.id) && (auto.includes(c.id) || manual.includes(c.id));
+  return (
+    <section aria-label="Camera dashboard">
+      <p className="muted small">{online.length} of {cams.length} cameras online. Up to {MAX_TILES} connect by themselves to keep your phone and network light.</p>
+      <div className="cam-grid">
+        {cams.map((c) => shown(c) ? <LiveView key={c.id} me={me} cam={c} compact onClose={() => { setStopped((l) => [...l, c.id]); setManual((l) => l.filter((x) => x !== c.id)); }} /> : (
+          <div key={c.id} className="card cam-box compact" role="region" aria-label={`${c.name} is not showing`}>
+            <div className="row"><strong>{c.name}</strong><span className={`chip ${cameraOnline(c, now) ? 'ok' : 'warn'}`}>{c.cameraUid === '' ? 'No phone paired' : cameraOnline(c, now) ? 'Online' : 'Offline'}</span></div>
+            <p className="muted small">{c.cameraUid === '' ? 'Pair a phone first.' : cameraOnline(c, now) ? 'Not connected.' : 'The camera phone is not sharing.'}</p>
+            {cameraOnline(c, now) && <button type="button" className="btn" onClick={() => { setStopped((l) => l.filter((x) => x !== c.id)); setManual((l) => [...l, c.id]); }}>Watch</button>}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function CameraCard({ me, cam, admin, watching, onWatch, now }: { me: Profile; cam: Camera; admin: boolean; watching: boolean; onWatch: () => void; now: number }) {
+  const [code, setCode] = useState('');
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const [sure, setSure] = useState(false);
+  const paired = cam.cameraUid !== '';
+  const online = cameraOnline(cam, now);
+  const run = (fn: () => Promise<void>, ok: string) => { setErr(''); setMsg(''); fn().then(() => setMsg(ok), (e: Error) => setErr(e.message || 'Could not do that. Try again.')); };
+  return (
+    <li className="card" aria-label={`Camera ${cam.name}`}>
+      <div className="row"><strong>{cam.name}</strong><span className={`chip ${online ? 'ok' : 'warn'}`}>{!paired ? 'No phone paired' : online ? 'Online' : 'Offline'}</span></div>
+      {cam.location && <p className="small muted">{cam.location}</p>}
+      {paired && !online && <p className="small muted">The camera phone is not sharing right now.</p>}
+      <div className="chips">
+        <button type="button" className="btn" onClick={onWatch} disabled={!online || watching}>Watch live</button>
+        {admin && <button type="button" className="btn ghost" onClick={() => run(async () => { setCode(await issuePairing(me, cam)); }, '')}>New pairing code</button>}
+        {admin && paired && <button type="button" className="btn ghost" onClick={() => run(() => unpairCamera(me, cam), 'Phone unpaired.')}>Unpair phone</button>}
+        {admin && !sure && <button type="button" className="btn ghost" onClick={() => setSure(true)}>Remove camera</button>}
+        {admin && sure && <button type="button" className="btn danger" onClick={() => run(() => removeCamera(me, cam), 'Camera removed.')}>Yes, remove {cam.name}</button>}
+      </div>
+      {code && (
+        <p role="status" className="pass-code-box">Pairing code <strong className="pass-code" aria-label={`Pairing code ${code.split('').join(' ')}`}>{code}</strong><br /><span className="muted small">On the camera phone open Cameras, then "Use this phone as a camera", and type it. It works once and expires in {PAIR_MINUTES} minutes.</span></p>
+      )}
+      {msg && <p role="status" className="muted small">{msg}</p>}
+      {err && <p role="alert" className="form-error">{err}</p>}
+    </li>
+  );
+}
+
+function Inner({ me }: { me: Profile }) {
+  const admin = me.role === 'societyAdmin';
+  const [cams, setCams] = useState<Camera[] | null>(null);
+  const [watchId, setWatchId] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [place, setPlace] = useState('');
+  const [err, setErr] = useState('');
+  const [msg, setMsg] = useState('');
+  const [view, setView] = useState<'list' | 'all'>('list');
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
+  useEffect(() => watchCameras(me, setCams, () => { setCams([]); setErr('Could not load the cameras.'); }), [me.uid, me.societyId]);
+  const add = (e: FormEvent) => {
+    e.preventDefault(); setErr(''); setMsg('');
+    if (!name.trim() || name.trim().length > 60) { setErr('Give the camera a name of up to 60 letters.'); return; }
+    const [n, pl] = [name, place];
+    setName(''); setPlace('');
+    createCamera(me, n, pl).then(() => setMsg('Camera added. Make a pairing code for it.'), () => { setName(n); setPlace(pl); setErr('Could not add the camera. Try again.'); });
+  };
+  useEffect(() => { setNow(Date.now()); }, [cams]);
+  const watching = cams?.find((c) => c.id === watchId) ?? null;
+  return (
+    <>
+      <h1>Cameras</h1>
+      <p className="muted small">Live view only: nothing is recorded or saved. A phone placed at the spot becomes the camera, and it sends video straight to the person watching. There is no sound. Keep the camera phone's app open, on power, with the screen on. Direct video can fail on some mobile networks because there is no relay server.</p>
+      {err && <p role="alert" className="form-error">{err}</p>}
+      {msg && <p role="status" className="muted">{msg}</p>}
+      {!!cams?.length && (
+        <div className="chips" role="group" aria-label="View">
+          <button type="button" className={`btn ${view === 'list' ? '' : 'ghost'}`} aria-pressed={view === 'list'} onClick={() => setView('list')}>List</button>
+          <button type="button" className={`btn ${view === 'all' ? '' : 'ghost'}`} aria-pressed={view === 'all'} onClick={() => { setWatchId(null); setView('all'); }}>Dashboard: all cameras</button>
+        </div>
+      )}
+      {view === 'all' && cams && cams.length > 0 && <Dashboard me={me} cams={cams} now={now} />}
+      {view === 'list' && watching && <LiveView key={watching.id} me={me} cam={watching} onClose={() => setWatchId(null)} />}
+      {cams === null && <p className="muted">Loading…</p>}
+      {cams?.length === 0 && !err && <p className="muted">No cameras yet.{admin ? ' Add one below.' : ' The society admin adds them.'}</p>}
+      {view === 'list' && <ul className="plain-list bills">{cams?.map((c) => <CameraCard key={c.id} me={me} cam={c} admin={admin} watching={watchId === c.id} onWatch={() => setWatchId(c.id)} now={now} />)}</ul>}
+      {admin && (
+        <form className="card" onSubmit={add} aria-label="Add a camera">
+          <h2>Add a camera</h2>
+          <label className="field"><span>Camera name</span><input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Main gate" /></label>
+          <label className="field"><span>Place (optional)</span><input value={place} maxLength={60} onChange={(e) => setPlace(e.target.value)} placeholder="Block A entrance" /></label>
+          <button type="submit" className="btn">Add camera</button>
+        </form>
+      )}
+      <p className="small"><Link to="/camera-phone">Use this phone as a camera</Link></p>
+    </>
+  );
+}
+
+export function CamerasScreen() {
+  const me = useMe();
+  if (!me) return null;
+  return <Inner me={me} />;
+}

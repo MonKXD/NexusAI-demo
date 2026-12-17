@@ -14,7 +14,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'off',
-    launchOptions: executablePath ? { executablePath, args: ['--no-sandbox'] } : {},
+    // A fake camera and plain (not .local) network addresses, so two test browsers can pass live video to each other.
+    launchOptions: { ...(executablePath ? { executablePath } : {}), args: [...(executablePath ? ['--no-sandbox'] : []), '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns'] },
   },
   webServer: [
     {
