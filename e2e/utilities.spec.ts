@@ -144,4 +144,23 @@ test.describe('water, electricity and devices', () => {
     await expect(r.page.getByRole('region', { name: 'Water alert log' })).toHaveCount(0);
     await a.ctx.close(); await r.ctx.close();
   });
+
+  test('the admin sees the hardware prototype view with honest values; a resident does not', async ({ browser }) => {
+    const a = await as(browser, 'admin1');
+    await a.page.getByRole('link', { name: 'Hardware', exact: true }).click();
+    await expect(a.page.getByRole('heading', { name: 'Hardware prototype', level: 1 })).toBeVisible();
+    const list = a.page.getByRole('list', { name: 'Sensor list' });
+    await expect(list.getByRole('listitem')).toHaveCount(10);
+    for (const l of await list.locator('[aria-label]').all()) await expect(l).toHaveAttribute('aria-label', /: (-?\d|--|sensor offline|no reading|No flame|Flame|Sensor offline)/i);
+    await expect(a.page.getByText('NOT a fire alarm')).toBeVisible();
+    await expect(a.page.getByText('0 of 8 done')).toBeVisible();
+    await a.page.getByRole('checkbox', { name: /Install Arduino IDE 2/ }).check();
+    await expect(a.page.getByText('1 of 8 done')).toBeVisible();
+    await a.page.reload();
+    await expect(a.page.getByRole('checkbox', { name: /Install Arduino IDE 2/ })).toBeChecked();
+    const r = await as(browser, 'resident');
+    await r.page.goto('/hardware');
+    await expect(r.page.getByRole('heading', { name: 'Hardware prototype' })).toHaveCount(0);
+    await a.ctx.close(); await r.ctx.close();
+  });
 });

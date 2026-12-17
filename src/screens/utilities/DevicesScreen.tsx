@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { Profile } from '../../auth/types';
 import { saveBoard, watchBoards, type Board } from '../../utilities/service';
 import { useMe } from '../complaints/shared';
@@ -45,6 +46,7 @@ function Inner({ me }: { me: Profile }) {
     <>
       <h1>Devices</h1>
       <p className="muted small">The ESP32 sensor boards of this society. A board appears here by itself the first time it reports. Its sign-in is created in the Firebase console, not in this app (see docs/HARDWARE.md). Hiding a board only hides it here: to stop it completely, disable its sign-in in the console.</p>
+      <p className="small"><Link to="/hardware">Hardware prototype: sensors, pins and live values</Link></p>
       {err && <p role="alert" className="form-error">{err}</p>}
       {msg && <p role="status" className="muted">{msg}</p>}
       {boards === null && <p className="muted">Loading…</p>}

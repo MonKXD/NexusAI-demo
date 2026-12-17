@@ -19,6 +19,7 @@ import { ParkingScreen } from './screens/parking/ParkingScreen';
 import { WaterScreen } from './screens/utilities/WaterScreen';
 import { ElectricityScreen } from './screens/utilities/ElectricityScreen';
 import { DevicesScreen } from './screens/utilities/DevicesScreen';
+import { HardwareScreen } from './screens/utilities/HardwareScreen';
 import { PaymentsScreen } from './screens/payments/PaymentsScreen';
 import { SocietyScreen } from './screens/society/SocietyScreen';
 import { ManageScreen } from './screens/society/ManageScreen';
@@ -72,6 +73,7 @@ export function App() {
         {browse && <Route path="/water" element={<WaterScreen />} />}
         {browse && <Route path="/electricity" element={<ElectricityScreen />} />}
         {browse && (role.id === 'admin' || role.id === 'facility') && <Route path="/devices" element={<DevicesScreen />} />}
+        {browse && (role.id === 'admin' || role.id === 'facility') && <Route path="/hardware" element={<HardwareScreen />} />}
         {browse && <Route path="/society" element={<SocietyScreen />} />}
         {browse && role.id === 'admin' && <Route path="/society/manage" element={<ManageScreen />} />}
         {live && <Route path="/complaint/:id" element={<ComplaintDetailScreen />} />}
