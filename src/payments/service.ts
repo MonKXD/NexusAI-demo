@@ -1,0 +1,85 @@
+import { collection, deleteField, doc, onSnapshot, query, serverTimestamp, where, writeBatch, type DocumentData, type Timestamp } from 'firebase/firestore';
+import type { Profile } from '../auth/types';
+import { commitOfflineSafe } from '../data/service';
+import { getFirebase } from '../firebase/config';
+import type { Invoice, NewBill, PaymentSettings } from './types';
+
+const col = (sid: string) => collection(getFirebase().db, 'societies', sid, 'invoices');
+const invoiceDoc = (sid: string, id: string) => doc(getFirebase().db, 'societies', sid, 'invoices', id);
+const settingsDoc = (sid: string) => doc(getFirebase().db, 'societies', sid, 'settings', 'payments');
+
+/** The admin and accountant keep the books. Everyone else with a role that can see bills is a resident. */
+export const keepsBooks = (me: Profile) => me.role === 'societyAdmin' || me.role === 'accountant';
+
+function toInvoice(id: string, d: DocumentData): Invoice {
+  return {
+    id,
+    flat: String(d.flat ?? ''),
+    period: String(d.period ?? ''),
+    kind: d.kind === 'other' ? 'other' : 'maintenance',
+    title: String(d.title ?? ''),
+    amount: Number(d.amount ?? 0),
+    dueDate: String(d.dueDate ?? ''),
+    status: d.status === 'paid' ? 'paid' : 'due',
+    reference: String(d.reference ?? ''),
+    paidAtMs: (d.paidAt as Timestamp | null | undefined)?.toMillis?.() ?? null,
+  };
+}
+
+/** The books see every bill. A resident asks only for their own flat's bills (the rules allow nothing wider). */
+export function watchInvoices(me: Profile, cb: (l: Invoice[]) => void, onError: (e: Error) => void) {
+  const q = keepsBooks(me) ? query(col(me.societyId)) : query(col(me.societyId), where('flat', '==', me.flat));
+  return onSnapshot(q, (s) => cb(s.docs.map((d) => toInvoice(d.id, d.data({ serverTimestamps: 'estimate' })))), onError);
+}
+
+export function watchPaymentSettings(me: Profile, cb: (s: PaymentSettings | null) => void, onError: (e: Error) => void) {
+  return onSnapshot(settingsDoc(me.societyId), (s) => cb(s.exists() ? { upiId: String(s.data().upiId ?? ''), payeeName: String(s.data().payeeName ?? '') } : null), onError);
+}
+
+export async function savePaymentSettings(me: Profile, upiId: string, payeeName: string) {
+  const batch = writeBatch(getFirebase().db);
+  batch.set(settingsDoc(me.societyId), { upiId: upiId.trim(), payeeName: payeeName.trim() });
+  await commitOfflineSafe(batch, 'The UPI details could not be saved');
+}
+
+function billData(me: Profile, b: NewBill) {
+  return { flat: b.flat, period: b.period, kind: b.kind, title: b.title, amount: b.amount, dueDate: b.dueDate, status: 'due', createdBy: me.uid, createdAt: serverTimestamp() };
+}
+
+/** Creates the bills in groups (a write group holds at most 500 changes). */
+export async function createBills(me: Profile, bills: NewBill[]) {
+  const { db } = getFirebase();
+  for (let i = 0; i < bills.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const b of bills.slice(i, i + 400)) batch.set(b.id ? invoiceDoc(me.societyId, b.id) : doc(col(me.societyId)), billData(me, b));
+    await commitOfflineSafe(batch, 'The bills could not be saved');
+  }
+}
+
+/** A resident types the reference from their UPI app. This is only a note for the accountant; it does not mark anything paid. */
+export async function submitReference(me: Profile, inv: Invoice, reference: string) {
+  const batch = writeBatch(getFirebase().db);
+  batch.update(invoiceDoc(me.societyId, inv.id), { reference: reference.trim(), referenceBy: me.uid, referenceAt: serverTimestamp() });
+  await commitOfflineSafe(batch, 'The reference could not be saved');
+}
+
+/** Accountant or admin confirms the money arrived. */
+export async function markPaid(me: Profile, inv: Invoice) {
+  const batch = writeBatch(getFirebase().db);
+  batch.update(invoiceDoc(me.societyId, inv.id), { status: 'paid', paidAt: serverTimestamp(), paidBy: me.uid });
+  await commitOfflineSafe(batch, 'The payment could not be recorded');
+}
+
+/** Undo a mistaken "paid". */
+export async function markUnpaid(me: Profile, inv: Invoice) {
+  const batch = writeBatch(getFirebase().db);
+  batch.update(invoiceDoc(me.societyId, inv.id), { status: 'due', paidAt: deleteField(), paidBy: deleteField() });
+  await commitOfflineSafe(batch, 'The change could not be saved');
+}
+
+/** Only an unpaid bill can be removed. */
+export async function removeInvoice(me: Profile, inv: Invoice) {
+  const batch = writeBatch(getFirebase().db);
+  batch.delete(invoiceDoc(me.societyId, inv.id));
+  await commitOfflineSafe(batch, 'The bill could not be removed');
+}

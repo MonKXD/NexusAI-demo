@@ -81,7 +81,7 @@ export const ROLES: Record<RoleId, Role> = {
       { path: 'home', label: 'Home', icon: 'home', phase: 8 },
       { path: 'dues', label: 'Dues', icon: 'pulse', phase: 8 },
       { path: 'invoices', label: 'Invoices', icon: 'clipboard', phase: 8 },
-      { path: 'reminders', label: 'Reminders', icon: 'bell', phase: 8 },
+      { path: 'reminders', label: 'Reminders', icon: 'bell', phase: 11 },
       more,
     ],
   },

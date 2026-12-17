@@ -12,6 +12,8 @@ import type { Profile, Society } from '../auth/types';
 import { summariseDevices, type DeviceDoc } from '../sensors/overview';
 import { useNotices } from '../data/NoticesProvider';
 import { formatWhen, type Complaint } from '../data/types';
+import { watchInvoices } from '../payments/service';
+import { rupees, todayStr, totals, type Invoice } from '../payments/types';
 import { ComplaintInbox } from './complaints/StaffComplaintsScreen';
 import { useMe } from './complaints/shared';
 
@@ -106,20 +108,29 @@ function useUnreadCard() {
   return { tag: 'Notices', title: 'Unread notices', text: notices?.notices ? `${notices.unread} unread` : 'Loading…' };
 }
 
+/** Bills: residents see their own flat's, the accountant and admin see everyone's. Loads only when asked for. */
+function useBills(me: Profile, enabled: boolean) {
+  const [list, setList] = useState<Invoice[] | null>(null);
+  useEffect(() => (enabled ? watchInvoices(me, setList, () => setList([])) : undefined), [me.uid, me.flat, enabled]);
+  return list;
+}
+
 const shown = (n: number | undefined, word: string) => (n === undefined ? 'Loading…' : `${n} ${word}`);
 
 /** Resident dashboard. Every line comes from real data: sensor readings, complaints, notices. */
 function ResidentHome({ me }: { me: Profile }) {
   const open = useMyComplaints(me);
   const unread = useUnreadCard();
+  const bills = useBills(me, true);
+  const t = bills && totals(bills, todayStr());
+  const dues = t === null ? 'Loading…' : bills!.length === 0 ? 'No bills yet' : t.due + t.overdue === 0 ? 'Nothing due' : `${rupees(t.due + t.overdue)} to pay${t.overdueCount ? ` · ${t.overdueCount} overdue` : ''}`;
   return (
     <>
       <Header me={me} place={me.flat ? `Flat ${me.flat}` : 'Flat not set'} />
       <LiveStatusCard link="/sensors" />
-      <Insights items={[...useSensorInsights(), { tag: 'Complaints', title: 'Open complaints', text: shown(open, 'open') }, unread]} />
+      <Insights items={[...useSensorInsights(), { tag: 'Complaints', title: 'Open complaints', text: shown(open, 'open') }, { tag: 'Money', title: 'Maintenance dues', text: dues, tone: t && t.overdueCount ? 'bad' : undefined }, unread]} />
       <Quick
-        links={[{ to: '/complaints/new', icon: 'clipboard', label: 'New complaint' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }, { to: '/sensors', icon: 'pulse', label: 'Live sensors' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/visitors', icon: 'clipboard', label: 'Visitor passes' }, { to: '/amenities', icon: 'grid', label: 'Book amenity' }, { to: '/parking', icon: 'grid', label: 'Parking' }]}
-        note="Bills arrive in a later phase."
+        links={[{ to: '/complaints/new', icon: 'clipboard', label: 'New complaint' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }, { to: '/sensors', icon: 'pulse', label: 'Live sensors' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/visitors', icon: 'clipboard', label: 'Visitor passes' }, { to: '/amenities', icon: 'grid', label: 'Book amenity' }, { to: '/parking', icon: 'grid', label: 'Parking' }, { to: '/payments', icon: 'clipboard', label: 'Pay maintenance' }]}
       />
       <section className="card" aria-labelledby="mine-h">
         <div className="row"><h2 id="mine-h">My complaints</h2><Link to="/complaints">See all</Link></div>
@@ -148,12 +159,14 @@ function StaffHome({ me }: { me: Profile }) {
   const open = useMyComplaints(me);
   const unread = useUnreadCard();
   const works = me.role === 'facility' || me.role === 'maintenance';
+  const bills = useBills(me, me.role === 'accountant');
+  const bt = bills && totals(bills, todayStr());
   const label = { guard: 'Security guard', accountant: 'Accountant', facility: 'Facility manager', maintenance: 'Maintenance' }[me.role as 'guard'] ?? 'Staff';
   const third = works
     ? { tag: 'Work', title: me.role === 'maintenance' ? 'Jobs assigned to me' : 'Active complaints', text: shown(open, 'active') }
     : me.role === 'guard'
       ? { tag: 'Gate', title: 'Visitors', text: 'Coming in a later phase' }
-      : { tag: 'Money', title: 'Bills', text: 'Coming in a later phase' };
+      : { tag: 'Money', title: 'Bills', text: bt === null ? 'Loading…' : bills!.length === 0 ? 'No bills yet' : `${bt.overdueCount} overdue · ${bt.awaiting} to confirm` };
   return (
     <>
       <Header me={me} place={label} />
@@ -188,7 +201,7 @@ function AdminHome({ me }: { me: Profile }) {
       <Header me={me} place="Society admin" />
       <LiveStatusCard link="/monitor" />
       <Insights items={[{ tag: 'People', title: 'Pending approvals', text: shown(pending?.length, 'waiting') }, { tag: 'Complaints', title: 'Active complaints', text: shown(open, 'active') }, ...useSensorInsights()]} />
-      <Quick links={[{ to: '/requests', icon: 'clipboard', label: 'Review people' }, { to: '/monitor', icon: 'pulse', label: 'Watch sensors' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/visitors', icon: 'clipboard', label: 'Visitor log' }, { to: '/amenities', icon: 'grid', label: 'Amenities' }, { to: '/parking', icon: 'grid', label: 'Parking' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
+      <Quick links={[{ to: '/requests', icon: 'clipboard', label: 'Review people' }, { to: '/monitor', icon: 'pulse', label: 'Watch sensors' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/visitors', icon: 'clipboard', label: 'Visitor log' }, { to: '/amenities', icon: 'grid', label: 'Amenities' }, { to: '/parking', icon: 'grid', label: 'Parking' }, { to: '/payments', icon: 'clipboard', label: 'Payments' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
       <PeopleWaiting list={pending} />
       <ComplaintInbox limit={5} heading="Complaints needing attention" />
     </>

@@ -23,9 +23,9 @@ test.describe('one Home layout, six role versions', () => {
     await expect(page.getByText(/sensor readings are shown to residents and staff only/i)).toBeVisible();
   });
 
-  test('accountant and guard show later-phase items as "Coming in a later phase", never numbers', async ({ page }) => {
+  test('accountant shows real bill counts (or "No bills yet"), never invented numbers', async ({ page }) => {
     await signInOk(page, 'accountant');
-    await expect(insight(page, 'Bills')).toContainText('Coming in a later phase');
+    await expect(insight(page, 'Bills')).toContainText(/No bills yet|\d+ overdue · \d+ to confirm/);
     await expect(insight(page, 'Fire status')).toContainText('No current reading');
   });
 

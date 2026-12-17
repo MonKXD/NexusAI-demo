@@ -424,6 +424,61 @@ service cloud.firestore {
       allow delete: if (isResidentOf(sid) && resource.data.ownerUid == request.auth.uid) || canManage(sid);
     }
 
+    // ---- Maintenance payments (Phase 8c) ----
+    // RECORDS ONLY: the app never moves money. A resident pays in their own UPI app and types the reference;
+    // the accountant or admin confirms it. Residents see only the bills of their own flat.
+    function isAccountantOf(sid) { return activeAs(['accountant']) && me().societyId == sid; }
+    function keepsBooks(sid) { return canManage(sid) || isAccountantOf(sid); }
+    function periodOk(v) { return v is string && v.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$'); }
+    function flatNameOk(v) { return v is string && v.matches('^[A-Za-z0-9 _.-]{1,20}$'); }
+    function refOk(v) { return v is string && v.matches('^[A-Za-z0-9 _/-]{4,40}$'); }
+
+    // Where to pay: the society's UPI id and the name it is paid to. Everyone in the society may read it.
+    match /societies/{sid}/settings/payments {
+      allow get: if canBrowse(sid);
+      allow create, update: if keepsBooks(sid)
+        && request.resource.data.keys().hasOnly(['upiId', 'payeeName'])
+        && request.resource.data.keys().hasAll(['upiId', 'payeeName'])
+        && request.resource.data.upiId is string && request.resource.data.upiId.matches('^[A-Za-z0-9._-]{2,50}@[A-Za-z]{2,30}$')
+        && shortText(request.resource.data.payeeName, 60);
+      allow delete: if false;
+    }
+
+    match /societies/{sid}/invoices/{iid} {
+      allow get, list: if keepsBooks(sid) || (isResidentOf(sid) && resource.data.flat == me().flat);
+
+      // A new bill is always unpaid. A monthly maintenance bill has a fixed id, so a flat is never billed twice for a month.
+      allow create: if keepsBooks(sid)
+        && request.resource.data.keys().hasOnly(['flat', 'period', 'kind', 'title', 'amount', 'dueDate', 'status', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasAll(['flat', 'period', 'kind', 'title', 'amount', 'dueDate', 'status', 'createdBy', 'createdAt'])
+        && flatNameOk(request.resource.data.flat)
+        && periodOk(request.resource.data.period)
+        && request.resource.data.kind in ['maintenance', 'other']
+        && (request.resource.data.kind != 'maintenance' || iid == 'm_' + request.resource.data.period + '_' + request.resource.data.flat)
+        && shortText(request.resource.data.title, 80)
+        && request.resource.data.amount is int && request.resource.data.amount >= 1 && request.resource.data.amount <= 10000000
+        && dateOk(request.resource.data.dueDate)
+        && request.resource.data.status == 'due'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+
+      allow update:
+        // Confirm the money arrived (or undo that). The accountant may also type the reference for the resident.
+        if (keepsBooks(sid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'paidAt', 'paidBy', 'reference'])
+          && (!('reference' in request.resource.data) || refOk(request.resource.data.reference))
+          && ((request.resource.data.status == 'paid' && request.resource.data.paidAt == request.time && request.resource.data.paidBy == request.auth.uid)
+            || (request.resource.data.status == 'due' && !('paidAt' in request.resource.data) && !('paidBy' in request.resource.data))))
+        // A resident of that flat notes the UPI reference on an unpaid bill. Nothing else.
+        || (isResidentOf(sid) && resource.data.flat == me().flat && resource.data.status == 'due'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reference', 'referenceBy', 'referenceAt'])
+          && refOk(request.resource.data.reference)
+          && request.resource.data.referenceBy == request.auth.uid
+          && request.resource.data.referenceAt == request.time);
+
+      allow delete: if keepsBooks(sid) && resource.data.status == 'due';
+    }
+
     // Who did what. Append only.
     match /auditLog/{id} {
       allow create: if (isSuper() || isSocietyAdminOf(request.resource.data.societyId))

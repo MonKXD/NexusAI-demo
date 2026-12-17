@@ -109,8 +109,8 @@ a.btn:not(.ghost) { color: var(--on-accent, var(--bg)); }
 .quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
 .quick-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 10px; border-radius: 14px; border: 1px solid var(--line); color: var(--accent); font-weight: 600; text-decoration: none; background: var(--bg); }
 
-/* Mono for small labels, tags, dates and numbers */
-.chip, .small, .stats > div > .muted, .big, .val, .dash, .hero .chip { font-family: var(--font-mono); }
+/* Serif (Georgia on Windows) for small labels, tags, dates and numbers */
+.chip, .small, .stats > div > .muted, .big, .val, .dash, .hero .chip { font-family: var(--font-serif); }
 .chip { letter-spacing: 0.02em; }
 
 /* Phone: keep content out from under the status bar when the app is edge to edge (Android) */
@@ -162,7 +162,7 @@ body { padding-top: env(safe-area-inset-top, 0px); }
 
 .counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
 .count-box { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; background: var(--surface); display: flex; flex-direction: column; gap: 2px; }
-.count-box b { font-family: var(--font-mono); font-size: 24px; }
+.count-box b { font-family: var(--font-serif); font-size: 24px; }
 .count-box span { font-size: 12px; color: var(--muted); }
 .pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .pill { font: inherit; font-size: 13px; padding: 6px 12px; min-height: 36px; border-radius: 99px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
@@ -181,4 +181,20 @@ body { padding-top: env(safe-area-inset-top, 0px); }
 .cover:not(:has(.cover-name)) { aspect-ratio: 16 / 9; max-width: 320px; }
 .book-cols { display: grid; gap: 16px; grid-template-columns: 1fr; }
 @media (min-width: 860px) { .book-cols { grid-template-columns: minmax(300px, 380px) 1fr; align-items: start; } .grid-cards { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); } }
-.cover-ai { position: absolute; left: 12px; top: 10px; font-size: 10px; padding: 3px 8px; border-radius: 99px; background: rgba(0,0,0,.6); color: #fff; font-family: var(--font-mono); max-width: 70%; }
+.cover-ai { position: absolute; left: 12px; top: 10px; font-size: 10px; padding: 3px 8px; border-radius: 99px; background: rgba(0,0,0,.6); color: #fff; font-family: var(--font-serif); max-width: 70%; }
+
+/* ---- Maintenance payments (8c) ---- */
+.bills { display: grid; gap: 12px; }
+.bill, .bill-row { display: flex; flex-direction: column; gap: 6px; }
+.bill-row { border-top: 1px solid var(--line); padding-top: 10px; }
+.bill-row:first-child { border-top: 0; padding-top: 0; }
+.receipt { border: 1px dashed var(--ok); border-radius: 12px; padding: 10px 12px; background: var(--ok-soft); display: flex; flex-direction: column; gap: 2px; }
+.trend { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; align-items: end; }
+.trend-col { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.trend-bars { display: flex; align-items: flex-end; gap: 3px; height: 120px; width: 100%; justify-content: center; }
+.bar-billed, .bar-collected { width: 38%; min-height: 2px; border-radius: 4px 4px 0 0; }
+.bar-billed { background: color-mix(in srgb, var(--accent) 30%, var(--surface)); }
+.bar-collected { background: var(--accent); }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin: 0 4px 0 8px; vertical-align: baseline; }
+.key.billed { background: color-mix(in srgb, var(--accent) 30%, var(--surface)); }
+.key.collected { background: var(--accent); }
