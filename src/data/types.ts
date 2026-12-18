@@ -39,7 +39,7 @@ export interface Complaint {
   pending: boolean;
 }
 
-export type NoticeType = 'complaintNew' | 'complaintUpdate' | 'complaintAssigned' | 'leakAlert' | 'powerAlert' | 'waterAlert' | 'deviceAlert' | 'cameraAlert' | 'motionAlert';
+export type NoticeType = 'complaintNew' | 'complaintUpdate' | 'complaintAssigned' | 'leakAlert' | 'powerAlert' | 'waterAlert' | 'deviceAlert' | 'cameraAlert' | 'motionAlert' | 'paymentReminder';
 
 export interface Notice {
   id: string;

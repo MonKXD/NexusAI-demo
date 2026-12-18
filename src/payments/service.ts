@@ -83,3 +83,36 @@ export async function removeInvoice(me: Profile, inv: Invoice) {
   batch.delete(invoiceDoc(me.societyId, inv.id));
   await commitOfflineSafe(batch, 'The bill could not be removed');
 }
+
+/** The day number the rules use, so one resident gets at most one reminder a day (UTC days, like the rules). */
+export const reminderDay = (now = Date.now()) => Math.floor(now / 86_400_000);
+export const reminderId = (uid: string, now = Date.now()) => `rem_${uid}_${reminderDay(now)}`;
+
+/** Sends one in-app reminder to a resident. Returns false if that resident was already reminded today. */
+export async function sendReminder(me: Profile, uid: string, flat: string, notice: { title: string; body: string }): Promise<boolean> {
+  const { db } = getFirebase();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'societies', me.societyId, 'notifications', reminderId(uid)), {
+    audience: `uid:${uid}`, type: 'paymentReminder', title: notice.title, body: notice.body, complaintId: '', by: me.uid, readBy: [], createdAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'societies', me.societyId, 'reminderLog', `f_${flat}`), { flat, lastAt: serverTimestamp(), by: me.uid });
+  try {
+    await commitOfflineSafe(batch, 'The reminder could not be sent');
+    return true;
+  } catch (e) {
+    if ((e as { code?: string }).code === 'permission-denied') return false;
+    throw e;
+  }
+}
+
+/** When each flat was last reminded (flat -> time in ms). */
+export function watchReminderLog(me: Profile, cb: (m: Map<string, number>) => void, onError: (e: Error) => void) {
+  return onSnapshot(collection(getFirebase().db, 'societies', me.societyId, 'reminderLog'), (s) => {
+    const m = new Map<string, number>();
+    for (const d of s.docs) {
+      const t = (d.data({ serverTimestamps: 'estimate' }).lastAt as Timestamp | null | undefined)?.toMillis?.();
+      if (t) m.set(String(d.data().flat ?? ''), t);
+    }
+    cb(m);
+  }, onError);
+}

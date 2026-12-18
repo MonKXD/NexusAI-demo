@@ -157,3 +157,81 @@ describe('removing bills', () => {
     for (const u of ['res', 'guard', 'adminS2', 'acctS2']) await assertFails(deleteDoc(at(u, 'societies/s1/invoices/m_2030-01_A-1')));
   });
 });
+
+describe('payment reminders (11a)', () => {
+  const day = () => String(Math.floor(Date.now() / 86400000));
+  const rem = (o: Record<string, unknown> = {}) => ({ audience: 'uid:res', type: 'paymentReminder', title: 'Payment overdue: ₹2,500', body: 'Flat A-1: Maintenance ₹2,500 (overdue).', complaintId: '', by: 'acct', readBy: [], createdAt: serverTimestamp(), ...o });
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), 'societies/s1/directory/res'), { name: 'Ravi', flat: 'A-1', role: 'resident' });
+      await setDoc(doc(c.firestore(), 'societies/s1/directory/guard'), { name: 'Gus', flat: 'A-9', role: 'guard' });
+    });
+  });
+  const path = (uid = 'res') => `societies/s1/notifications/rem_${uid}_${day()}`;
+  it('the accountant can remind a listed resident', async () => {
+    await assertSucceeds(setDoc(at('acct', path()), rem()));
+  });
+  it('the admin can remind a listed resident', async () => {
+    await assertSucceeds(setDoc(at('admin', path()), rem({ by: 'admin' })));
+  });
+  it('the resident can read their own reminder and mark it read', async () => {
+    await assertSucceeds(setDoc(at('acct', path()), rem()));
+    await assertSucceeds(getDoc(at('res', path())));
+    await assertFails(getDoc(at('res2', path())));
+  });
+  it('a second reminder the same day is refused', async () => {
+    await assertSucceeds(setDoc(at('acct', path()), rem()));
+    await assertFails(setDoc(at('acct', path()), rem()));
+  });
+  it('the id must carry the resident and today', async () => {
+    await assertFails(setDoc(at('acct', `societies/s1/notifications/rem_res_1`), rem()));
+    await assertFails(setDoc(at('acct', `societies/s1/notifications/anything`), rem()));
+  });
+  it('only a listed resident can be reminded', async () => {
+    await assertFails(setDoc(at('acct', path('guard')), rem({ audience: 'uid:guard' })));
+    await assertFails(setDoc(at('acct', path('nobody')), rem({ audience: 'uid:nobody' })));
+  });
+  it('residents, guards, facility, visitors and pending staff cannot send reminders', async () => {
+    for (const u of ['res', 'guard', 'fac', 'visitor', 'pendingAcct']) await assertFails(setDoc(at(u, path()), rem({ by: u })));
+  });
+  it('staff of another society cannot', async () => {
+    await assertFails(setDoc(at('acctS2', path()), rem({ by: 'acctS2' })));
+  });
+  it('cannot pretend to be someone else, add fields, or write a long body', async () => {
+    await assertFails(setDoc(at('acct', path()), rem({ by: 'admin' })));
+    await assertFails(setDoc(at('acct', path()), rem({ extra: 1 })));
+    await assertFails(setDoc(at('acct', path()), rem({ body: 'x'.repeat(301) })));
+    await assertFails(setDoc(at('acct', path()), rem({ readBy: ['res'] })));
+    await assertFails(setDoc(at('acct', path()), rem({ complaintId: 'c1' })));
+  });
+  it('a reminder cannot use another notice type', async () => {
+    await assertFails(setDoc(at('acct', path()), rem({ type: 'leakAlert' })));
+  });
+});
+
+describe('reminder log (11a)', () => {
+  const log = (o: Record<string, unknown> = {}) => ({ flat: 'A-1', lastAt: serverTimestamp(), by: 'acct', ...o });
+  it('the accountant and the admin can write and read the log', async () => {
+    await assertSucceeds(setDoc(at('acct', 'societies/s1/reminderLog/f_A-1'), log()));
+    await assertSucceeds(setDoc(at('admin', 'societies/s1/reminderLog/f_A-1'), log({ by: 'admin' })));
+    await assertSucceeds(getDoc(at('acct', 'societies/s1/reminderLog/f_A-1')));
+    await assertSucceeds(getDoc(at('admin', 'societies/s1/reminderLog/f_A-1')));
+  });
+  it('nobody else reads or writes it', async () => {
+    for (const u of ['res', 'guard', 'fac', 'visitor', 'pendingAcct', 'acctS2']) {
+      await assertFails(setDoc(at(u, 'societies/s1/reminderLog/f_A-1'), log({ by: u })));
+      await assertFails(getDocs(collection(ctx(u), 'societies/s1/reminderLog')));
+    }
+  });
+  it('the id must match the flat, the time must be now, and no extra fields', async () => {
+    await assertFails(setDoc(at('acct', 'societies/s1/reminderLog/f_A-2'), log()));
+    await assertFails(setDoc(at('acct', 'societies/s1/reminderLog/A-1'), log()));
+    await assertFails(setDoc(at('acct', 'societies/s1/reminderLog/f_A-1'), log({ lastAt: new Date(0) })));
+    await assertFails(setDoc(at('acct', 'societies/s1/reminderLog/f_A-1'), log({ extra: 1 })));
+    await assertFails(setDoc(at('acct', 'societies/s1/reminderLog/f_A-1'), log({ by: 'admin' })));
+  });
+  it('cannot be deleted', async () => {
+    await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'societies/s1/reminderLog/f_A-1'), { flat: 'A-1', lastAt: new Date(), by: 'acct' }); });
+    await assertFails(deleteDoc(at('acct', 'societies/s1/reminderLog/f_A-1')));
+  });
+});

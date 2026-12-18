@@ -220,3 +220,10 @@ body { padding-top: env(safe-area-inset-top, 0px); }
 .gate-state { font-family: var(--font-serif); font-size: 1.1rem; }
 .gate-state.tone-bad { color: var(--bad, #b3261e); }
 .gate-state.tone-muted { color: var(--muted, #6b6b6b); }
+
+/* Analytics bars (Phase 11a) */
+.bars { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+.bars li { display: grid; grid-template-columns: 5.5rem 1fr; gap: 2px 8px; align-items: center; }
+.bars li > span:nth-child(3) { grid-column: 2; color: var(--muted, inherit); }
+.bar-track { display: block; height: 10px; background: var(--surface-2, rgba(0,0,0,.08)); border-radius: 6px; overflow: hidden; }
+.bar-track .bar-billed { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 6px; }

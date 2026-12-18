@@ -125,6 +125,19 @@ service cloud.firestore {
     }
 
     // In-app notices. audience is "uid:<uid>" or "role:<role>". No push when the app is closed (free plan).
+    // When each flat was last reminded (Phase 11a). Only the admin and the accountant read or write it.
+    match /societies/{sid}/reminderLog/{lid} {
+      allow get, list: if isMemberOf(sid) && me().role in ['societyAdmin', 'accountant'];
+      allow create, update: if isMemberOf(sid) && me().role in ['societyAdmin', 'accountant']
+        && request.resource.data.keys().hasOnly(['flat', 'lastAt', 'by'])
+        && request.resource.data.keys().hasAll(['flat', 'lastAt', 'by'])
+        && shortText(request.resource.data.flat, 20)
+        && lid == 'f_' + request.resource.data.flat
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.lastAt == request.time;
+      allow delete: if false;
+    }
+
     match /societies/{sid}/notifications/{nid} {
       allow get, list: if isMemberOf(sid)
         && (resource.data.audience == 'uid:' + request.auth.uid || resource.data.audience == 'role:' + me().role);
@@ -167,6 +180,21 @@ service cloud.firestore {
         && request.resource.data.body is string && request.resource.data.body.size() <= 300
         && ((request.resource.data.audience == 'role:societyAdmin' && nid == request.resource.data.type + '_admin_' + alertBucket(request.resource.data.type))
           || (request.resource.data.audience == 'role:facility' && nid == request.resource.data.type + '_facility_' + alertBucket(request.resource.data.type)));
+
+      // Payment reminders (Phase 11a). The admin or accountant tells one resident about unpaid bills. The id carries
+      // the resident and the day, so a resident gets at most one reminder a day and a second attempt is refused.
+      allow create: if isMemberOf(sid) && me().role in ['societyAdmin', 'accountant']
+        && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
+        && request.resource.data.type == 'paymentReminder'
+        && request.resource.data.complaintId == ''
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.readBy == []
+        && request.resource.data.createdAt == request.time
+        && shortText(request.resource.data.title, 120)
+        && request.resource.data.body is string && request.resource.data.body.size() <= 300
+        && request.resource.data.audience.matches('^uid:[A-Za-z0-9]{1,40}$')
+        && get(/databases/$(database)/documents/societies/$(sid)/directory/$(request.resource.data.audience[4:])).data.role == 'resident'
+        && nid == 'rem_' + request.resource.data.audience[4:] + '_' + string(int(request.time.toMillis() / 86400000));
 
       // The reader may only add their own id to readBy.
       allow update: if isMemberOf(sid)

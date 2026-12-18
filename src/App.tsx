@@ -23,6 +23,8 @@ import { GateScreen } from './screens/gates/GateScreen';
 import { CamerasScreen } from './screens/cameras/CamerasScreen';
 import { CameraPhoneScreen } from './screens/cameras/CameraPhoneScreen';
 import { HardwareScreen } from './screens/utilities/HardwareScreen';
+import { AnalyticsScreen } from './screens/reports/AnalyticsScreen';
+import { RemindersScreen } from './screens/payments/RemindersScreen';
 import { PaymentsScreen } from './screens/payments/PaymentsScreen';
 import { SocietyScreen } from './screens/society/SocietyScreen';
 import { ManageScreen } from './screens/society/ManageScreen';
@@ -56,6 +58,8 @@ export function App() {
                 <VisitorsScreen />
               ) : live && role.id === 'accountant' && (t.path === 'dues' || t.path === 'invoices') ? (
                 <PaymentsScreen view={t.path} />
+              ) : live && t.path === 'reminders' && role.id === 'accountant' ? (
+                <RemindersScreen />
               ) : live && t.path === 'plant' && role.id === 'facility' ? (
                 <DevicesScreen />
               ) : live && t.path === 'alerts' ? (
@@ -75,6 +79,8 @@ export function App() {
         {browse && <Route path="/amenities" element={<AmenitiesScreen />} />}
         {browse && <Route path="/parking" element={<ParkingScreen />} />}
         {browse && (role.id === 'resident' || role.id === 'admin') && <Route path="/payments" element={<PaymentsScreen />} />}
+        {browse && (role.id === 'admin' || role.id === 'accountant') && <Route path="/analytics" element={<AnalyticsScreen />} />}
+        {browse && role.id === 'admin' && <Route path="/reminders" element={<RemindersScreen />} />}
         {browse && <Route path="/water" element={<WaterScreen />} />}
         {browse && <Route path="/electricity" element={<ElectricityScreen />} />}
         {browse && (role.id === 'admin' || role.id === 'facility') && <Route path="/devices" element={<DevicesScreen />} />}

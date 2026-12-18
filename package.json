@@ -20,6 +20,7 @@
     "@capacitor/android": "^9.1.1",
     "@capacitor/core": "^9.1.1",
     "firebase": "^12.19.0",
+    "jspdf": "^4.2.1",
     "jsqr": "^1.4.0",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
