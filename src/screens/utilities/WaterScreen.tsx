@@ -5,7 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { saveLimits } from '../../utilities/service';
 import { DEFAULT_LIMITS, NIGHT_FLOW_MINUTES, TANK_DROP_MINUTES, dailyUse, dayKey, formOf, lineOf, readAlertForm, type Limits } from '../../utilities/types';
 import { useMe } from '../complaints/shared';
-import { AlertLog, ExportCsv, DayBars, LineChart, Metric, useCurrent, useHistory, useLimits } from './shared';
+import { AlertLog, ExportCsv, DayBars, LineChart, Metric, TankForecast, UseForecast, useCurrent, useHistory, useLimits } from './shared';
 
 export function WaterScreen() {
   const me = useMe();
@@ -97,7 +97,9 @@ function Inner({ me }: { me: Profile }) {
         {hist === null ? <p className="muted">Loading…</p> : <DayBars days={dailyUse(hist, 'totalWater', dayKey(Date.now()), 7)} label="Water used" unit="L" />}
         <p className="muted small">Worked out from the water total counter. A day with no records shows "--".</p>
       </section>
-      {(me.role === 'societyAdmin' || me.role === 'facility') && <AlertLog me={me} types={['leakAlert', 'waterAlert']} title="Water alert log" empty="No water alerts yet." />}
+      <TankForecast hist={hist} lowPct={limits.tankLowPct} />
+      <UseForecast hist={hist} field="totalWater" label="Water use is" unit="L" />
+      {(me.role === 'societyAdmin' || me.role === 'facility') && <AlertLog me={me} types={['leakAlert', 'waterAlert', 'tankSoon']} title="Water alert log" empty="No water alerts yet." />}
       {(me.role === 'societyAdmin' || me.role === 'facility') && <ExportCsv hist={hist} />}
     </>
   );

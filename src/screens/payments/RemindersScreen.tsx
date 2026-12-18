@@ -3,8 +3,9 @@ import type { Profile } from '../../auth/types';
 import { remindedLabel, reminderNotice, reminderRows, reminderText, residentsOfFlat, type ReminderRow } from '../../payments/reminders';
 import { sendReminder, watchInvoices, watchPaymentSettings, watchReminderLog } from '../../payments/service';
 import { dateLabel, rupees, todayStr, type Invoice, type PaymentSettings } from '../../payments/types';
-import { watchDirectory } from '../../society/service';
-import type { DirEntry } from '../../society/types';
+import { gmailConfigured, isEmail, requestSendToken, sendGmail } from '../../google/gmail';
+import { watchContacts, watchDirectory } from '../../society/service';
+import type { Contact, DirEntry } from '../../society/types';
 import { useMe } from '../complaints/shared';
 
 export function RemindersScreen() {
@@ -29,11 +30,17 @@ function Inner({ me }: { me: Profile }) {
   const [copied, setCopied] = useState('');
   const [log, setLog] = useState<Map<string, number>>(new Map());
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [mailFor, setMailFor] = useState('');
+  const [testMsg, setTestMsg] = useState('');
+  const [mailMsg, setMailMsg] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const isAdmin = me.role === 'societyAdmin';
   const blocked = busy || dir === null;
   const today = todayStr();
   useEffect(() => watchInvoices(me, setList, () => setList([])), [me.uid]);
   useEffect(() => watchDirectory(me, setDir, () => setDir([])), [me.uid]);
+  useEffect(() => (isAdmin ? watchContacts(me, setContacts, () => setContacts([])) : undefined), [me.uid, isAdmin]);
   useEffect(() => watchReminderLog(me, setLog, () => setLog(new Map())), [me.uid]);
   useEffect(() => watchPaymentSettings(me, setSettings, () => setSettings(null)), [me.uid]);
   const rows = useMemo(() => (list ? reminderRows(list, today) : []), [list, today]);
@@ -59,6 +66,35 @@ function Inner({ me }: { me: Profile }) {
     setBusy(false);
   };
   const toggle = (flat: string) => setPicked((p) => { const n = new Set(p); if (n.has(flat)) n.delete(flat); else n.add(flat); return n; });
+  /** Residents of the flat who have a valid e-mail address (the admin may read these). */
+  const emailsOf = (flat: string): string[] => {
+    const ids = new Set(residentsOfFlat(dir ?? [], flat));
+    return [...new Set(contacts.filter((c) => ids.has(c.uid) && isEmail(c.email)).map((c) => c.email.trim()))];
+  };
+  const mail = async (row: ReminderRow) => {
+    const to = emailsOf(row.flat);
+    setMailFor('');
+    if (to.length === 0) { setMailMsg((m) => ({ ...m, [row.flat]: 'No e-mail address is saved for this flat.' })); return; }
+    setBusy(true);
+    try {
+      const token = await requestSendToken();
+      const text = reminderText(row, settings?.payeeName ?? '');
+      for (const addr of to) await sendGmail(token, addr, `Payment reminder for flat ${row.flat}`, text);
+      setMailMsg((m) => ({ ...m, [row.flat]: `E-mail sent to ${to.length} ${to.length === 1 ? 'person' : 'people'} from your Gmail.` }));
+    } catch (e) {
+      setMailMsg((m) => ({ ...m, [row.flat]: (e as Error).message || 'Could not send.' }));
+    }
+    setBusy(false);
+  };
+  const testMail = async () => {
+    setBusy(true);
+    try {
+      const token = await requestSendToken();
+      await sendGmail(token, me.email, 'Nexus AI test e-mail', 'This is a test from the Nexus AI Reminders screen. Gmail sending is set up correctly. No resident was e-mailed.');
+      setTestMsg(`Test e-mail sent to ${me.email}. Check that inbox.`);
+    } catch (e) { setTestMsg((e as Error).message || 'Could not send.'); }
+    setBusy(false);
+  };
   const copy = async (row: ReminderRow) => {
     const text = reminderText(row, settings?.payeeName ?? '');
     try { await navigator.clipboard.writeText(text); setCopied(row.flat); } catch { setCopied(''); window.prompt('Copy this message:', text); }
@@ -67,7 +103,14 @@ function Inner({ me }: { me: Profile }) {
   return (
     <>
       <h1>Reminders</h1>
-      <p className="muted small">Flats with overdue bills, or bills due in the next 3 days. A notice appears in the resident’s Alerts, and only while their app is open (there are no push notifications). Each resident gets at most one notice a day. Nothing is sent to WhatsApp, SMS or email: copy the message and send it yourself.</p>
+      <p className="muted small">Flats with overdue bills, or bills due in the next 3 days. A notice appears in the resident’s Alerts, and only while their app is open (there are no push notifications). Each resident gets at most one notice a day. The app never sends WhatsApp or SMS: copy the message and send it yourself. The admin can also send e-mail from their own Gmail once it is set up.</p>
+      {isAdmin && gmailConfigured() && (
+        <section className="card" aria-label="Gmail test">
+          <p className="small">Check the Google setup first: this sends one test e-mail to your own address ({me.email}) and no resident.</p>
+          <button type="button" className="btn ghost" disabled={busy} onClick={() => void testMail()}>Send me a test e-mail</button>
+          {testMsg && <p role="status" className="muted small">{testMsg}</p>}
+        </section>
+      )}
       {list === null && <p className="muted">Loading…</p>}
       {list && rows.length === 0 && <p className="muted">Nobody needs a reminder right now. Bills where the resident has already sent a payment reference are left out: confirm those in Dues.</p>}
       {rows.length > 0 && (
@@ -94,6 +137,17 @@ function Inner({ me }: { me: Profile }) {
               <button type="button" className="btn ghost" onClick={() => void copy(r)} aria-label={`Copy message for flat ${r.flat}`}>{copied === r.flat ? 'Copied' : 'Copy message'}</button>
             </div>
             <p className="muted small">{remindedLabel(log.get(r.flat), Date.now())}</p>
+            {isAdmin && (
+              gmailConfigured() ? (
+                mailFor === r.flat ? (
+                  <div className="stack" role="group" aria-label={`Confirm e-mail for flat ${r.flat}`}>
+                    <p className="small">Send {emailsOf(r.flat).length} real e-mail{emailsOf(r.flat).length === 1 ? '' : 's'} from your own Gmail? Google will ask you to sign in.</p>
+                    <div className="chips"><button type="button" className="btn" disabled={busy} onClick={() => void mail(r)}>Send e-mail</button><button type="button" className="btn ghost" onClick={() => setMailFor('')}>Cancel</button></div>
+                  </div>
+                ) : <div className="chips"><button type="button" className="btn ghost" disabled={blocked} onClick={() => setMailFor(r.flat)} aria-label={`E-mail flat ${r.flat} with Gmail`}>E-mail with Gmail</button></div>
+              ) : <p className="muted small">E-mail with Gmail: not set up yet (see docs/GOOGLE.md).</p>
+            )}
+            {mailMsg[r.flat] && <p role="status" className="muted small">{mailMsg[r.flat]}</p>}
             {done[r.flat] && <p role="status" className="muted small">{RESULT_TEXT[done[r.flat]]}</p>}
           </li>
         ))}

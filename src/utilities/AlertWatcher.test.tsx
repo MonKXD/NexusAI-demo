@@ -7,9 +7,10 @@ let limit: number | null = null;
 let tankLow: number | null = null;
 let boards: unknown[] = [];
 let cameras: unknown[] = [];
+let history: unknown[] = [];
 let sensors: unknown = null;
 let role = 'resident';
-vi.mock('./service', () => ({ raiseAlert: (...a: unknown[]) => raise(...a), watchLimits: (_m: unknown, cb: (l: unknown) => void) => { cb({ powerLimitW: limit, tankLowPct: tankLow, tankFullPct: null, dropPoints: 15, nightFlowLpm: 0.5, quietStart: 0, quietEnd: 5 }); return () => {}; }, watchBoards: (_m: unknown, cb: (b: unknown[]) => void) => { cb(boards); return () => {}; } }));
+vi.mock('./service', () => ({ raiseAlert: (...a: unknown[]) => raise(...a), watchLimits: (_m: unknown, cb: (l: unknown) => void) => { cb({ powerLimitW: limit, tankLowPct: tankLow, tankFullPct: null, dropPoints: 15, nightFlowLpm: 0.5, quietStart: 0, quietEnd: 5 }); return () => {}; }, watchBoards: (_m: unknown, cb: (b: unknown[]) => void) => { cb(boards); return () => {}; }, watchHistory: (_m: unknown, _h: number, cb: (h: unknown[]) => void) => { cb(history); return () => {}; } }));
 vi.mock('../cameras/service', () => ({ watchCameras: (_m: unknown, cb: (b: unknown[]) => void) => { cb(cameras); return () => {}; } }));
 vi.mock('../sensors/SensorProvider', () => ({ useSensors: () => sensors }));
 vi.mock('../auth/AuthProvider', () => ({ useAuthOptional: () => ({ state: { phase: 'in', profile: { uid: 'u1', societyId: 's1', status: 'active', role } } }) }));
@@ -18,7 +19,7 @@ import { AlertWatcher } from './AlertWatcher';
 const rd = (o: Partial<Reading> = {}): Reading => ({ deviceId: 'd', uptimeMs: 1, demo: false, voltage: null, current: null, power: null, energy: null, flowRate: null, totalWater: null, pressure: null, tankLevel: null, turbidityVoltage: null, fireDetected: false, ...o });
 const live = (reading: Reading, lastSeen: number) => ({ state: 'live', reading, lastSeen, source: 'cloud' });
 
-beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2030-01-02T14:00:00')); raise.mockClear(); limit = null; tankLow = null; boards = []; cameras = []; role = 'resident'; });
+beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2030-01-02T14:00:00')); raise.mockClear(); limit = null; tankLow = null; boards = []; cameras = []; history = []; role = 'resident'; });
 afterEach(() => vi.useRealTimers());
 
 function feed(levels: (Partial<Reading>)[], gapMs: number, demo = false) {
@@ -85,5 +86,20 @@ describe('AlertWatcher', () => {
     raise.mockClear(); role = 'resident';
     render(<AlertWatcher />);
     expect(raise).not.toHaveBeenCalled();
+  });
+
+  it("the admin's app warns that the tank may run low soon, from a falling real history; a resident's app and demo history do not", () => {
+    const fall = (demo: boolean) => Array.from({ length: 8 }, (_, i) => ({ t: Date.now() - (7 - i) * 900_000, power: null, energy: null, totalWater: null, tankLevel: 60 - i * 2.5, flowRate: null, demo }));
+    tankLow = 40;
+    role = 'resident'; history = fall(false);
+    const a = render(<AlertWatcher />); a.unmount();
+    expect(raise).not.toHaveBeenCalled();
+    role = 'societyAdmin'; history = fall(true);
+    const b = render(<AlertWatcher />); b.unmount();
+    expect(raise).not.toHaveBeenCalled();
+    history = fall(false);
+    render(<AlertWatcher />);
+    expect(raise).toHaveBeenCalledTimes(1);
+    expect(raise.mock.calls[0][1]).toMatchObject({ kind: 'tankSoon', type: 'tankSoon' });
   });
 });

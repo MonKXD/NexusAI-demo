@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import { calendarUrlMs } from '../../google/calendar';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { Profile } from '../../auth/types';
 import { formatWhen } from '../../data/types';
@@ -42,6 +43,8 @@ function QrCard({ societyId, p }: { societyId: string; p: Pass }) {
   useEffect(() => { void QRCode.toDataURL(encodePassCode(societyId, p.id), { margin: 2, width: 240, errorCorrectionLevel: 'M' }).then(setUrl); }, [societyId, p.id]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const left = validityLeft(p, now);
+  // The calendar event holds the visitor and flat only: the pass code stays out of Google.
+  const calUrl = calendarUrlMs({ title: `Visitor: ${p.visitorName}`, details: `Visitor pass for flat ${p.flat}${p.purpose ? `, ${p.purpose}` : ''}. Made in the Nexus AI app.`, startMs: p.validFrom, endMs: p.validUntil });
   const copy = async () => { try { await navigator.clipboard.writeText(encodePassCode(societyId, p.id)); setNote('Code copied.'); } catch { setNote('Could not copy. Select the code and copy it by hand.'); } };
   const share = async () => { try { await navigator.share({ title: 'Visitor pass', text: sharePassText(societyId, p) }); } catch { /* the person closed the share sheet */ } };
   return (
@@ -66,6 +69,7 @@ function QrCard({ societyId, p }: { societyId: string; p: Pass }) {
       <div className="chips">
         <button type="button" className="btn ghost" onClick={() => void copy()}>Copy code</button>
         {typeof navigator !== 'undefined' && 'share' in navigator && <button type="button" className="btn" onClick={() => void share()}>Share</button>}
+        {calUrl && <a className="btn ghost" href={calUrl} target="_blank" rel="noopener noreferrer" aria-label={`Add visit of ${p.visitorName} to Google Calendar`}>Add to Google Calendar</a>}
       </div>
       {note && <p role="status" className="muted small">{note}</p>}
     </div>

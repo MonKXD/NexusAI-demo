@@ -3,14 +3,15 @@ import { useAuthOptional } from '../auth/AuthProvider';
 import { useSensors } from '../sensors/SensorProvider';
 import { watchCameras } from '../cameras/service';
 import { offlineCameraAlert, type Camera } from '../cameras/types';
-import { raiseAlert, watchBoards, watchLimits, type Board } from './service';
-import { DEFAULT_LIMITS, detectAlerts, hourBucket, offlineBoards, type SensorAlert, type Sample } from './types';
+import { tankSoonAlert } from './forecast';
+import { raiseAlert, watchBoards, watchHistory, watchLimits, type Board } from './service';
+import { DEFAULT_LIMITS, detectAlerts, hourBucket, offlineBoards, type HistoryPoint, type SensorAlert, type Sample } from './types';
 
 const KEEP_MS = 15 * 60_000;
 const WATCHERS = ['resident', 'societyAdmin', 'facility', 'maintenance', 'guard', 'accountant'];
 
 /**
- * Renders nothing. While the app is open it keeps the last 15 minutes of LIVE readings and raises leak, tank and power notices.
+ * Renders nothing. While the app is open it keeps the last 15 minutes of LIVE readings and raises leak, tank and power notices (the admin's and facility manager's app also raises "tank may run low soon" from the estimate).
  * The admin's and facility manager's app also raises a notice when a board has been quiet for 10 minutes or a camera phone for 5.
  * It cannot work while every app is closed (no Cloud Functions on the free plan). Demo readings never raise an alert.
  */
@@ -21,6 +22,7 @@ export function AlertWatcher() {
   const [limits, setLimits] = useState(DEFAULT_LIMITS);
   const [boards, setBoards] = useState<Board[]>([]);
   const [cams, setCams] = useState<Camera[]>([]);
+  const [hist, setHist] = useState<HistoryPoint[]>([]);
   const staff = !!me && (me.role === 'societyAdmin' || me.role === 'facility');
   const buf = useRef<Sample[]>([]);
   const raised = useRef(new Set<string>());
@@ -52,6 +54,16 @@ export function AlertWatcher() {
     const t = setInterval(check, 30_000);
     return () => clearInterval(t);
   }, [cams, staff]);
+
+  // The tank estimate (from the board's own history, never demo records) can warn before the tank is actually low.
+  useEffect(() => (me && staff ? watchHistory(me, 6, setHist, () => setHist([])) : undefined), [me?.uid, me?.societyId, staff]);
+  useEffect(() => {
+    if (!staff) return;
+    const check = () => { const a = tankSoonAlert(hist, Date.now(), limits.tankLowPct); if (a) fire(a, Date.now()); };
+    check();
+    const t = setInterval(check, 60_000);
+    return () => clearInterval(t);
+  }, [hist, staff, limits.tankLowPct]);
 
   const reading = sensors?.state === 'live' ? sensors.reading : null;
   const seen = sensors?.lastSeen ?? null;

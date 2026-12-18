@@ -4,7 +4,7 @@ import type { Profile } from '../../auth/types';
 import { saveLimits } from '../../utilities/service';
 import { checkLimit, dailyUse, dayKey, lineOf } from '../../utilities/types';
 import { useMe } from '../complaints/shared';
-import { AlertLog, ExportCsv, DayBars, LineChart, Metric, useCurrent, useHistory, useLimits } from './shared';
+import { AlertLog, ExportCsv, DayBars, LineChart, Metric, UseForecast, useCurrent, useHistory, useLimits } from './shared';
 
 export function ElectricityScreen() {
   const me = useMe();
@@ -67,6 +67,7 @@ function Inner({ me }: { me: Profile }) {
         <p className="muted small">Worked out from the energy counter. A day with no records shows "--".</p>
       </section>
       {(me.role === 'societyAdmin' || me.role === 'facility') && <AlertLog me={me} types={['powerAlert']} title="Power alert log" empty="No power alerts yet." />}
+      <UseForecast hist={hist} field="energy" label="Electricity use is" unit="kWh" digits={1} />
       {(me.role === 'societyAdmin' || me.role === 'facility') && <ExportCsv hist={hist} />}
     </>
   );

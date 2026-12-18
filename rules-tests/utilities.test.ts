@@ -11,7 +11,7 @@ const USERS: Record<string, Record<string, unknown>> = {
 };
 const ctx = (u: string) => env.authenticatedContext(u, { email: `${u}@example.com` }).firestore();
 const at = (u: string, path: string) => doc(ctx(u), path);
-const bucket = (type = 'leakAlert') => Math.floor(Date.now() / (type === 'waterAlert' || type === 'deviceAlert' || type === 'cameraAlert' ? 6 * 3_600_000 : 3_600_000));
+const bucket = (type = 'leakAlert') => Math.floor(Date.now() / (type === 'waterAlert' || type === 'deviceAlert' || type === 'cameraAlert' || type === 'tankSoon' ? 6 * 3_600_000 : 3_600_000));
 
 beforeAll(async () => { env = await initializeTestEnvironment({ projectId: 'demo-nexus-rules', firestore: { rules: readFileSync('firestore.rules', 'utf8') } }); });
 afterAll(async () => env.cleanup());
@@ -95,6 +95,11 @@ describe('water and power alert notices', () => {
     await assertSucceeds(setDoc(at('admin', id('deviceAlert', 'facility')), n({ type: 'deviceAlert', audience: 'role:facility', by: 'admin', title: 'A sensor board is offline' })));
     await assertFails(setDoc(at('res', id('waterAlert', 'admin', Math.floor(Date.now() / 3_600_000))), n({ type: 'waterAlert' }))); // an hour bucket is not accepted for these
     await assertFails(setDoc(at('res', id('waterAlert', 'admin')), n({ type: 'waterAlert' }))); // a duplicate in the same six hours
+  });
+  it('the tank-may-run-low-soon notice is once every six hours', async () => {
+    await assertSucceeds(setDoc(at('admin', id('tankSoon', 'admin')), n({ type: 'tankSoon', by: 'admin', title: 'Water tank may run low soon' })));
+    await assertFails(setDoc(at('fac', id('tankSoon', 'admin')), n({ type: 'tankSoon', by: 'fac' }))); // a duplicate in the same six hours
+    await assertFails(setDoc(at('fac', id('tankSoon', 'facility', Math.floor(Date.now() / 3_600_000))), n({ type: 'tankSoon', audience: 'role:facility', by: 'fac' }))); // an hour bucket is not accepted
   });
   it('a second app cannot add a duplicate in the same hour', async () => {
     await assertSucceeds(setDoc(at('res', id('leakAlert', 'admin')), n()));

@@ -88,8 +88,8 @@ export function readAlertForm(f: AlertForm, base: Limits): { limits: Limits } | 
 
 export const isQuietHour = (t: number, start = DEFAULT_LIMITS.quietStart, end = DEFAULT_LIMITS.quietEnd) => { const h = new Date(t).getHours(); return h >= start && h < end; };
 
-export type AlertKind = 'tankDrop' | 'nightFlow' | 'powerLimit' | 'tankLow' | 'tankFull' | 'boardOffline' | 'cameraOffline' | 'motion';
-export type AlertType = 'leakAlert' | 'powerAlert' | 'waterAlert' | 'deviceAlert' | 'cameraAlert' | 'motionAlert';
+export type AlertKind = 'tankDrop' | 'nightFlow' | 'powerLimit' | 'tankLow' | 'tankFull' | 'boardOffline' | 'cameraOffline' | 'motion' | 'tankSoon';
+export type AlertType = 'leakAlert' | 'powerAlert' | 'waterAlert' | 'deviceAlert' | 'cameraAlert' | 'motionAlert' | 'tankSoon';
 export interface SensorAlert { kind: AlertKind; type: AlertType; title: string; body: string }
 
 /**
@@ -146,7 +146,7 @@ export function offlineBoards(boards: BoardSeen[], now: number, minutes = BOARD_
  * One notice per kind of alert per time bucket at most: the id carries the bucket, so a second open app cannot add a duplicate.
  * Leak and power alerts use one hour; the tank, and offline board alerts use six hours so they do not nag.
  */
-export const bucketMs = (type: AlertType) => (type === 'waterAlert' || type === 'deviceAlert' || type === 'cameraAlert' ? 6 * 3_600_000 : 3_600_000);
+export const bucketMs = (type: AlertType) => (type === 'waterAlert' || type === 'deviceAlert' || type === 'cameraAlert' || type === 'tankSoon' ? 6 * 3_600_000 : 3_600_000);
 export const hourBucket = (t: number, type: AlertType = 'leakAlert') => Math.floor(t / bucketMs(type));
 export const alertDocId = (type: AlertType, role: 'admin' | 'facility', t: number) => `${type}_${role}_${hourBucket(t, type)}`;
 

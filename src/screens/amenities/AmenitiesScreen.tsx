@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { defaultCoverFor } from '../../amenities/defaultCover';
 import { photoToCover } from '../../amenities/image';
 import type { Profile } from '../../auth/types';
+import { calendarUrl } from '../../google/calendar';
 import { bookingProblem, bookSlot, cancelBooking, saveAmenity, watchAmenities, watchBookings, watchCounts } from '../../amenities/service';
 import { checkAmenity, localDate, monthGrid, nextDays, slotId, slotTone, slotViews, type Amenity, type Booking } from '../../amenities/types';
 import { useMe } from '../complaints/shared';
@@ -34,7 +35,14 @@ function BookingList({ items, onCancel, showPerson }: { items: Booking[] | null;
           <li key={b.id} aria-label={`Booking ${b.amenityName} ${b.date} ${b.start}`}>
             <strong>{b.amenityName}</strong> · {dayLabel(b.date)} {b.start}–{b.end}
             {showPerson && <span className="muted small"> · {b.name}, flat {b.flat}</span>}
-            {onCancel && <div className="chips"><button type="button" className="btn ghost" onClick={() => onCancel(b)}>Cancel booking</button></div>}
+            {onCancel && (
+              <div className="chips">
+                {calendarUrl({ title: b.amenityName, date: b.date, start: b.start, end: b.end, details: `Booked in the Nexus AI app for flat ${b.flat}.` }) && (
+                  <a className="btn ghost" href={calendarUrl({ title: b.amenityName, date: b.date, start: b.start, end: b.end, details: `Booked in the Nexus AI app for flat ${b.flat}.` }) ?? undefined} target="_blank" rel="noopener noreferrer" aria-label={`Add ${b.amenityName} ${b.date} to Google Calendar`}>Add to Google Calendar</a>
+                )}
+                <button type="button" className="btn ghost" onClick={() => onCancel(b)}>Cancel booking</button>
+              </div>
+            )}
           </li>
         ))}
       </ul>

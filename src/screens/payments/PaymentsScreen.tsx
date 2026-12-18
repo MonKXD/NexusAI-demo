@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
+import { calendarUrl } from '../../google/calendar';
 import type { Profile } from '../../auth/types';
 import { createBills, keepsBooks, markPaid, markUnpaid, removeInvoice, savePaymentSettings, submitReference, watchInvoices, watchPaymentSettings } from '../../payments/service';
 import {
@@ -81,6 +82,9 @@ function Resident({ me, list, settings, today, run }: { me: Profile; list: Invoi
           <li key={i.id} className="card bill" aria-label={`Bill ${i.title} ${periodLabel(i.period)}`}>
             <div className="row"><strong>{i.title} · {periodLabel(i.period)}</strong><StateChip i={i} today={today} /></div>
             <p><strong className="big">{rupees(i.amount)}</strong> <span className="muted small">Due {dateLabel(i.dueDate)} · Flat {i.flat}</span></p>
+            {i.status === 'due' && calendarUrl({ title: `Pay ${i.title} ${rupees(i.amount)}`, date: i.dueDate, details: `${i.title} for ${periodLabel(i.period)}, flat ${i.flat}. Pay in the Nexus AI app.` }) && (
+              <p><a className="small" href={calendarUrl({ title: `Pay ${i.title} ${rupees(i.amount)}`, date: i.dueDate, details: `${i.title} for ${periodLabel(i.period)}, flat ${i.flat}. Pay in the Nexus AI app.` }) ?? undefined} target="_blank" rel="noopener noreferrer" aria-label={`Add due date of ${i.title} ${periodLabel(i.period)} to Google Calendar`}>Add due date to Google Calendar</a></p>
+            )}
             {i.status === 'paid' ? (
               <div className="receipt" role="group" aria-label={`Receipt for ${i.title} ${periodLabel(i.period)}`}>
                 <strong>Receipt</strong>

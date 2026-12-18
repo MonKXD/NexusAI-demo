@@ -6,7 +6,8 @@ import type { Profile } from '../../auth/types';
 import { chooseCurrent, metricText, type Current, type Reading } from '../../sensors/types';
 import { useSensors } from '../../sensors/SensorProvider';
 import { watchHistory, watchLimits } from '../../utilities/service';
-import { dayKey, historyCsv, type DayUse, type HistoryPoint, type Limits } from '../../utilities/types';
+import { MIN_DAYS, TANK_MIN_POINTS, forecastUse, hoursText, tankEstimate } from '../../utilities/forecast';
+import { dailyUse, dayKey, historyCsv, type DayUse, type HistoryPoint, type Limits } from '../../utilities/types';
 
 export const NONE: Current = chooseCurrent(null, null, 0);
 export const useCurrent = () => useSensors() ?? NONE;
@@ -117,5 +118,71 @@ export function AlertLog({ me, types, title, empty }: { me: Profile; types: Noti
       </ul>
       <p className="muted small">The 10 most recent. <Link to="/alerts">All alerts</Link></p>
     </section>
+  );
+}
+
+const TREND_TEXT = { up: 'use is going up', down: 'use is going down', steady: 'use is steady' } as const;
+
+/** Next week's use, as an ESTIMATE from the real (not demo) records of the last days. */
+export function UseForecast({ hist, field, label, unit, digits = 0 }: { hist: HistoryPoint[] | null; field: 'energy' | 'totalWater'; label: string; unit: string; digits?: number }) {
+  const f = hist ? forecastUse(hist, field, Date.now()) : null;
+  const n = (v: number) => Number(v.toFixed(digits)).toLocaleString('en-IN');
+  return (
+    <section className="card" aria-labelledby={`fc-${field}`}>
+      <h2 id={`fc-${field}`}>Next 7 days <span className="chip">Estimate</span></h2>
+      {hist === null ? <p className="muted">Loading…</p> : f === null ? (
+        <p className="muted small">Not enough real records yet to estimate. It needs at least {MIN_DAYS} complete days from the board (demo data is never used).</p>
+      ) : (
+        <>
+          <p><strong className="big">{n(f.week)} {unit}</strong></p>
+          <ForecastBars hist={hist ?? []} field={field} f={f} unit={unit} digits={digits} />
+          <p className="small muted">{label} about {n(f.perDay)} {unit} a day, {TREND_TEXT[f.trend]}. Based on the last {f.basedOnDays} complete days.</p>
+          <p className="small muted">A simple average, not a promise. Weather, guests and repairs can change it.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** When the tank may run low, from how fast it fell over the last 6 hours. */
+export function TankForecast({ hist, lowPct }: { hist: HistoryPoint[] | null; lowPct: number | null }) {
+  const e = hist ? tankEstimate(hist, Date.now(), lowPct) : null;
+  const goal = lowPct === null ? 'empty' : `${lowPct}%`;
+  return (
+    <section className="card" aria-labelledby="tank-fc">
+      <h2 id="tank-fc">Tank estimate <span className="chip">Estimate</span></h2>
+      {hist === null ? <p className="muted">Loading…</p> : e === null ? (
+        <p className="muted small">No estimate. It needs at least {TANK_MIN_POINTS} recent real records from the board, the latest less than 45 minutes old, and a level above {goal}.</p>
+      ) : e.kind === 'falling' ? (
+        <p role="status"><strong>May reach {goal} in {hoursText(e.hoursLeft)}</strong> <span className="small muted">(falling about {Number(e.ratePerHour.toFixed(1))} points an hour)</span></p>
+      ) : (
+        <p role="status"><strong>{e.kind === 'rising' ? 'The tank is filling.' : 'The tank level is steady.'}</strong> <span className="small muted">No time to {goal} to estimate.</span></p>
+      )}
+      <p className="small muted">A straight line through the last 6 hours. Refills and heavy use change it.</p>
+    </section>
+  );
+}
+
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** The last complete days (solid) followed by 7 predicted days (dashed, each the same average, so it is an estimate and not a daily guess). */
+function ForecastBars({ hist, field, f, unit, digits }: { hist: HistoryPoint[]; field: 'energy' | 'totalWater'; f: ReturnType<typeof forecastUse> & object; unit: string; digits: number }) {
+  const now = Date.now();
+  const past = dailyUse(hist.filter((p) => !p.demo), field, dayKey(now - 86_400_000), 4);
+  const next = Array.from({ length: 7 }, (_, i) => { const t = now + (i + 1) * 86_400_000; return { date: dayKey(t), amount: f.perDay }; });
+  const max = Math.max(1, ...past.map((d) => d.amount ?? 0), f.perDay);
+  const v = (x: number | null) => (x === null ? 'no data' : `${Number(x.toFixed(digits))} ${unit}`);
+  const label = `Past days: ${past.map((d) => `${d.date} ${v(d.amount)}`).join('; ')}. Estimate for the next 7 days: about ${v(f.perDay)} a day.`;
+  const bar = (d: { date: string; amount: number | null }, predicted: boolean) => (
+    <div key={d.date} className="daybar" aria-hidden="true">
+      <div className="daybar-track"><div className={`daybar-fill${predicted ? ' predicted' : ''}`} style={{ height: d.amount === null ? '0%' : `${Math.max(2, (d.amount / max) * 100)}%` }} /></div>
+      <span className="small">{DAY_NAMES[new Date(`${d.date}T12:00:00`).getDay()]}</span>
+      <span className="small muted">{d.amount === null ? '--' : Number(d.amount.toFixed(digits))}</span>
+    </div>
+  );
+  return (
+    <>
+      <div className="daybars forecast-bars" role="img" aria-label={label}>{past.map((d) => bar(d, false))}{next.map((d) => bar(d, true))}</div>
+      <p className="small muted">Solid bars are real days. Dashed bars are the estimate.</p>
+    </>
   );
 }

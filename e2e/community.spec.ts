@@ -102,6 +102,7 @@ test.describe('visitor passes, amenities and parking', () => {
     await expect(slot).toBeDisabled();
     const mine = r.page.getByRole('listitem', { name: new RegExp(`^Booking Clubhouse .* ${start}$`) });
     await expect(mine).toBeVisible();
+    await expect(mine.getByRole('link', { name: /to Google Calendar$/ })).toHaveAttribute('href', new RegExp(`^https://calendar\\.google\\.com/calendar/render\\?action=TEMPLATE&text=Clubhouse&dates=\\d{8}T${start.replace(':', '')}00%2F\\d{8}T`));
     await mine.getByRole('button', { name: 'Cancel booking' }).click();
     await expect(r.page.locator('p[role="status"]').first()).toContainText('Booking cancelled');
     await expect(slot).toBeEnabled();
