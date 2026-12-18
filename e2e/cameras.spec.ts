@@ -55,6 +55,11 @@ test.describe('cameras (live video between two browsers, fake camera)', () => {
     await expect(live.getByRole('status')).toHaveText('Live', { timeout: 20_000 });
     await expect.poll(() => g.page.locator('video.cam-video').evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 15_000 }).toBeGreaterThan(0);
     await expect(p.page.getByRole('status').filter({ hasText: 'Sharing. 1 watching now.' })).toBeVisible({ timeout: 15_000 });
+    // Motion watch: the fake camera has a moving picture, so a high-sensitivity watch sees it and tells the watcher.
+    await live.getByLabel('Motion watch').check();
+    await live.getByLabel('How sensitive').selectOption('high');
+    await expect(live.getByRole('alert')).toContainText('Motion seen at', { timeout: 20_000 });
+
     // Save a picture to this device, and go full screen.
     const dl = g.page.waitForEvent('download');
     await live.getByRole('button', { name: 'Save picture' }).click();

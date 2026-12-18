@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { Profile } from '../../auth/types';
 import { createCamera, issuePairing, removeCamera, unpairCamera, watchCameras, watchLive, type Session, type ViewState } from '../../cameras/service';
+import { MotionDetector, SAMPLE_H, SAMPLE_MS, SAMPLE_W, SENSITIVITY_TEXT, lumaOf, type Sensitivity } from '../../cameras/motion';
 import { saveSnapshot } from '../../cameras/snapshot';
+import { raiseAlert } from '../../utilities/service';
 import { MAX_TILES, PAIR_MINUTES, cameraOnline, type Camera } from '../../cameras/types';
 import { useMe } from '../complaints/shared';
 
@@ -21,6 +23,30 @@ function LiveView({ me, cam, onClose, compact = false }: { me: Profile; cam: Cam
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
   const [full, setFull] = useState(false);
+  const [motionOn, setMotionOn] = useState(false);
+  const [sens, setSens] = useState<Sensitivity>('medium');
+  const [seen, setSeen] = useState<number | null>(null);
+  const detector = useRef(new MotionDetector('medium'));
+  useEffect(() => { detector.current.sensitivity = sens; }, [sens]);
+  useEffect(() => {
+    if (!motionOn || state !== 'live') return;
+    detector.current.reset();
+    const canvas = document.createElement('canvas');
+    canvas.width = SAMPLE_W; canvas.height = SAMPLE_H;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const t = setInterval(() => {
+      const v = video.current;
+      if (!ctx || !v || !v.videoWidth) return;
+      ctx.drawImage(v, 0, 0, SAMPLE_W, SAMPLE_H);
+      const r = detector.current.push(lumaOf(ctx.getImageData(0, 0, SAMPLE_W, SAMPLE_H).data), Date.now());
+      if (r.alert) {
+        const at = Date.now();
+        setSeen(at);
+        void raiseAlert(me, { kind: 'motion', type: 'motionAlert', title: `Motion seen on ${cam.name}`, body: `Movement was seen on the ${cam.name} camera. This is a simple picture-change check, not AI, so it can be a shadow or a light change.` }, at);
+      }
+    }, SAMPLE_MS);
+    return () => clearInterval(t);
+  }, [motionOn, state, cam.name, me.uid]);
   useEffect(() => {
     let session: Session | null = null;
     let cancelled = false;
@@ -53,6 +79,18 @@ function LiveView({ me, cam, onClose, compact = false }: { me: Profile; cam: Cam
         <button type="button" className="btn ghost" onClick={onClose}>Stop watching</button>
       </div>
       {note && <p className="muted small" role="status">{note}</p>}
+      {!compact && (
+        <div className="stack">
+          <label className="row"><input type="checkbox" checked={motionOn} onChange={(e) => { setMotionOn(e.target.checked); setSeen(null); }} /> <span>Motion watch</span></label>
+          {motionOn && (
+            <>
+              <label className="field"><span>How sensitive</span><select value={sens} onChange={(e) => setSens(e.target.value as Sensitivity)}>{(['high', 'medium', 'low'] as Sensitivity[]).map((k) => <option key={k} value={k}>{SENSITIVITY_TEXT[k]}</option>)}</select></label>
+              <p className="muted small">A simple check of how much the picture changes, not AI. Shadows, light changes and wind can set it off. It only works while this camera is open on this screen. The admin and facility manager get a notice, at most once an hour.</p>
+            </>
+          )}
+          {seen !== null && <p role="alert" className="form-error">Motion seen at {new Date(seen).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</p>}
+        </div>
+      )}
     </div>
   );
 }

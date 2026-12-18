@@ -158,7 +158,7 @@ service cloud.firestore {
       // kind and audience per hour, and the second writer's attempt is refused. Only the admin and facility manager are told.
       allow create: if isMemberOf(sid) && me().role in ['resident', 'societyAdmin', 'facility', 'maintenance', 'guard', 'accountant']
         && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
-        && request.resource.data.type in ['leakAlert', 'powerAlert', 'waterAlert', 'deviceAlert', 'cameraAlert']
+        && request.resource.data.type in ['leakAlert', 'powerAlert', 'waterAlert', 'deviceAlert', 'cameraAlert', 'motionAlert']
         && request.resource.data.complaintId == ''
         && request.resource.data.by == request.auth.uid
         && request.resource.data.readBy == []
@@ -623,6 +623,80 @@ service cloud.firestore {
         && resource.data.used == false && resource.data.expires > request.time
         && request.resource.data.used == true && request.resource.data.claimedBy == request.auth.uid;
       allow delete: if isSocietyAdminOf(sid);
+    }
+
+
+    // ---- Gates (Phase 10b). A gate is DEMO (nothing physical moves) until the admin links a sensor board to it.
+    // Guard and admin send open/close; the command and its log row must be written together. A linked board reads
+    // its gate and reports the real state; the app never shows a real gate as open or closed without that report.
+    function canOperateGate(sid) { return isSocietyAdminOf(sid) || isGuardOf(sid); }
+    function gatePath(sid, gid) { return /databases/$(database)/documents/societies/$(sid)/gates/$(gid); }
+    function gateLogPath(sid, id) { return /databases/$(database)/documents/societies/$(sid)/gateLog/$(id); }
+    function gateCommandOk(sid, gid) {
+      let d = request.resource.data;
+      let aff = d.diff(resource.data).affectedKeys();
+      return aff.hasOnly(['command', 'commandBy', 'commandAt', 'commandLog', 'state', 'stateAt'])
+        && d.command in ['open', 'close']
+        && d.commandBy == request.auth.uid && d.commandAt == request.time
+        && d.commandLog is string && d.commandLog.size() > 0 && d.commandLog.size() <= 40
+        && getAfter(gateLogPath(sid, d.commandLog)).data.gateId == gid
+        && getAfter(gateLogPath(sid, d.commandLog)).data.by == request.auth.uid
+        && getAfter(gateLogPath(sid, d.commandLog)).data.action == d.command
+        && (resource.data.demo
+          ? (d.state == (d.command == 'open' ? 'open' : 'closed') && d.stateAt == request.time)
+          : (!('state' in aff) && !('stateAt' in aff)
+            && (resource.data.command == '' || request.time > resource.data.commandAt + duration.value(1, 'm'))));
+    }
+
+    match /societies/{sid}/gates/{gid} {
+      allow get, list: if canWatch(sid) || (isDeviceOf(sid) && resource.data.boardId == request.auth.uid);
+      allow create: if isSocietyAdminOf(sid)
+        && request.resource.data.keys().hasOnly(['name', 'location', 'demo', 'boardId', 'state', 'stateAt', 'command', 'commandBy', 'commandAt', 'commandLog', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasAll(['name', 'location', 'demo', 'boardId', 'state', 'stateAt', 'command', 'commandBy', 'commandAt', 'commandLog', 'createdBy', 'createdAt'])
+        && shortText(request.resource.data.name, 60)
+        && request.resource.data.location is string && request.resource.data.location.size() <= 60
+        && request.resource.data.demo == true && request.resource.data.boardId == ''
+        && request.resource.data.state == 'unknown' && request.resource.data.stateAt == null
+        && request.resource.data.command == '' && request.resource.data.commandBy == '' && request.resource.data.commandAt == null && request.resource.data.commandLog == ''
+        && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time;
+      allow update:
+        // The admin renames a gate.
+        if (isSocietyAdminOf(sid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'location'])
+          && shortText(request.resource.data.name, 60)
+          && request.resource.data.location is string && request.resource.data.location.size() <= 60)
+        // The admin links a board to it (no longer demo) or goes back to demo. Everything about its state starts again.
+        || (isSocietyAdminOf(sid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['boardId', 'demo', 'state', 'stateAt', 'command', 'commandBy', 'commandAt', 'commandLog'])
+          && request.resource.data.boardId is string && request.resource.data.boardId.size() <= 128
+          && request.resource.data.demo == (request.resource.data.boardId == '')
+          && request.resource.data.state == 'unknown' && request.resource.data.stateAt == null
+          && request.resource.data.command == '' && request.resource.data.commandBy == '' && request.resource.data.commandAt == null && request.resource.data.commandLog == '')
+        // A guard or the admin sends open or close, together with its log row.
+        || (canOperateGate(sid) && gateCommandOk(sid, gid))
+        // The linked board reports what the gate really did and clears the command.
+        || (isDeviceOf(sid) && resource.data.boardId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'stateAt', 'command'])
+          && request.resource.data.state in ['open', 'closed'] && request.resource.data.stateAt == request.time
+          && request.resource.data.command == '');
+      allow delete: if isSocietyAdminOf(sid);
+    }
+
+    // Who opened or closed which gate. Append only. passId and visitorName are there when it was a visitor let in.
+    match /societies/{sid}/gateLog/{id} {
+      allow get, list: if canWatch(sid);
+      allow create: if canOperateGate(sid)
+        && request.resource.data.keys().hasOnly(['gateId', 'gateName', 'action', 'by', 'byName', 'at', 'demo', 'passId', 'visitorName'])
+        && request.resource.data.keys().hasAll(['gateId', 'gateName', 'action', 'by', 'byName', 'at', 'demo'])
+        && request.resource.data.by == request.auth.uid && request.resource.data.byName == me().name
+        && request.resource.data.action in ['open', 'close']
+        && request.resource.data.at == request.time
+        && request.resource.data.gateId is string && exists(gatePath(sid, request.resource.data.gateId))
+        && request.resource.data.demo == get(gatePath(sid, request.resource.data.gateId)).data.demo
+        && shortText(request.resource.data.gateName, 60)
+        && (!('passId' in request.resource.data) || (request.resource.data.passId is string && request.resource.data.passId.size() <= 60))
+        && (!('visitorName' in request.resource.data) || (request.resource.data.visitorName is string && request.resource.data.visitorName.size() <= 60));
+      allow update, delete: if false;
     }
 
     // Who did what. Append only.

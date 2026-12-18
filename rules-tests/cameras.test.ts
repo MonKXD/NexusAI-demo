@@ -193,6 +193,14 @@ describe('camera heartbeat', () => {
     await assertFails(updateDoc(at('admin', 'societies/s1/cameras/c1'), { lastSeen: serverTimestamp() }));
     await assertSucceeds(updateDoc(at('admin', 'societies/s1/cameras/c1'), { cameraUid: '', pairCode: '', lastSeen: null }));
   });
+  it('motion notices are allowed once an hour, by anyone who watches', async () => {
+    const id = (aud: string) => `motionAlert_${aud}_${Math.floor(Date.now() / 3_600_000)}`;
+    const n = (by: string, o: Record<string, unknown> = {}) => ({ audience: 'role:societyAdmin', type: 'motionAlert', title: 'Motion seen on Gate', body: 'x', complaintId: '', by, readBy: [], createdAt: serverTimestamp(), ...o });
+    await assertSucceeds(setDoc(at('guard', `societies/s1/notifications/${id('admin')}`), n('guard')));
+    await assertFails(setDoc(at('guard', `societies/s1/notifications/${id('admin')}`), n('guard'))); // a second one in the same hour
+    await assertSucceeds(setDoc(at('guard', `societies/s1/notifications/${id('facility')}`), n('guard', { audience: 'role:facility' })));
+    await assertFails(setDoc(at('visitor', `societies/s1/notifications/${id('admin')}x`), n('visitor')));
+  });
   it('camera offline notices are allowed once every six hours', async () => {
     const id = (aud: string) => `cameraAlert_${aud}_${Math.floor(Date.now() / (6 * 3_600_000))}`;
     const n = (o: Record<string, unknown> = {}) => ({ audience: 'role:societyAdmin', type: 'cameraAlert', title: 'A camera is offline', body: 'Gate', complaintId: '', by: 'admin', readBy: [], createdAt: serverTimestamp(), ...o });

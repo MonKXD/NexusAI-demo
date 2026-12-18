@@ -19,6 +19,7 @@ import { ParkingScreen } from './screens/parking/ParkingScreen';
 import { WaterScreen } from './screens/utilities/WaterScreen';
 import { ElectricityScreen } from './screens/utilities/ElectricityScreen';
 import { DevicesScreen } from './screens/utilities/DevicesScreen';
+import { GateScreen } from './screens/gates/GateScreen';
 import { CamerasScreen } from './screens/cameras/CamerasScreen';
 import { CameraPhoneScreen } from './screens/cameras/CameraPhoneScreen';
 import { HardwareScreen } from './screens/utilities/HardwareScreen';
@@ -49,6 +50,8 @@ export function App() {
                 <TasksScreen />
               ) : live && ((t.path === 'sensors' && role.id === 'resident') || (t.path === 'monitor' && (role.id === 'admin' || role.id === 'super'))) ? (
                 <SensorsScreen title={t.label === 'Monitor' ? 'Monitor' : 'Sensors'} />
+              ) : live && t.path === 'gate' && role.id === 'guard' ? (
+                <GateScreen />
               ) : live && t.path === 'visitors' && role.id === 'guard' ? (
                 <VisitorsScreen />
               ) : live && role.id === 'accountant' && (t.path === 'dues' || t.path === 'invoices') ? (
@@ -77,6 +80,7 @@ export function App() {
         {browse && (role.id === 'admin' || role.id === 'facility') && <Route path="/devices" element={<DevicesScreen />} />}
         {browse && (role.id === 'admin' || role.id === 'facility') && <Route path="/hardware" element={<HardwareScreen />} />}
         {browse && (role.id === 'admin' || role.id === 'facility' || role.id === 'guard') && <Route path="/cameras" element={<CamerasScreen />} />}
+        {browse && (role.id === 'admin' || role.id === 'facility') && <Route path="/gate" element={<GateScreen />} />}
         {browse && role.id !== 'super' && <Route path="/camera-phone" element={<CameraPhoneScreen />} />}
         {browse && <Route path="/society" element={<SocietyScreen />} />}
         {browse && role.id === 'admin' && <Route path="/society/manage" element={<ManageScreen />} />}

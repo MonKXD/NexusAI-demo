@@ -88,8 +88,8 @@ export function readAlertForm(f: AlertForm, base: Limits): { limits: Limits } | 
 
 export const isQuietHour = (t: number, start = DEFAULT_LIMITS.quietStart, end = DEFAULT_LIMITS.quietEnd) => { const h = new Date(t).getHours(); return h >= start && h < end; };
 
-export type AlertKind = 'tankDrop' | 'nightFlow' | 'powerLimit' | 'tankLow' | 'tankFull' | 'boardOffline' | 'cameraOffline';
-export type AlertType = 'leakAlert' | 'powerAlert' | 'waterAlert' | 'deviceAlert' | 'cameraAlert';
+export type AlertKind = 'tankDrop' | 'nightFlow' | 'powerLimit' | 'tankLow' | 'tankFull' | 'boardOffline' | 'cameraOffline' | 'motion';
+export type AlertType = 'leakAlert' | 'powerAlert' | 'waterAlert' | 'deviceAlert' | 'cameraAlert' | 'motionAlert';
 export interface SensorAlert { kind: AlertKind; type: AlertType; title: string; body: string }
 
 /**
