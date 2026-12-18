@@ -130,13 +130,16 @@ test.describe('water, electricity and devices', () => {
   test('the admin downloads the history as CSV; a resident has no export or alert log', async ({ browser }) => {
     const a = await as(browser, 'admin1');
     await a.page.getByRole('link', { name: 'Water', exact: true }).click();
-    const dl = a.page.waitForEvent('download');
-    await a.page.getByRole('button', { name: 'Download CSV' }).click();
-    const file = await dl;
-    expect(file.suggestedFilename()).toMatch(/^nexus-history-\d{4}-\d{2}-\d{2}\.csv$/);
-    const text = await (await import('node:fs/promises')).readFile((await file.path())!, 'utf8');
-    expect(text.split('\n')[0]).toBe('time_utc,power_w,energy_kwh,water_total_l,tank_level_pct,flow_l_per_min,data');
-    expect(text.split('\n').length).toBeGreaterThan(5);
+    // The button can be pressed before the history has loaded; try again until the file has rows.
+    await expect(async () => {
+      const dl = a.page.waitForEvent('download');
+      await a.page.getByRole('button', { name: 'Download CSV' }).click();
+      const file = await dl;
+      expect(file.suggestedFilename()).toMatch(/^nexus-history-\d{4}-\d{2}-\d{2}\.csv$/);
+      const text = await (await import('node:fs/promises')).readFile((await file.path())!, 'utf8');
+      expect(text.split('\n')[0]).toBe('time_utc,power_w,energy_kwh,water_total_l,tank_level_pct,flow_l_per_min,data');
+      expect(text.split('\n').length).toBeGreaterThan(5);
+    }).toPass({ timeout: 20_000 });
     const r = await as(browser, 'resident');
     await r.page.getByRole('link', { name: 'Water', exact: true }).click();
     await expect(r.page.getByRole('heading', { name: 'Water', level: 1 })).toBeVisible();

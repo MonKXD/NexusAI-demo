@@ -1,0 +1,572 @@
+import {
+  ACESFilmicToneMapping, AmbientLight, BoxGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DirectionalLight, EdgesGeometry, Fog, Group, HemisphereLight,
+  IcosahedronGeometry, InstancedMesh, LineBasicMaterial, LineSegments, Material, Matrix4, Mesh, MeshStandardMaterial, Object3D, PCFSoftShadowMap, PerspectiveCamera,
+  PlaneGeometry, PMREMGenerator, Quaternion, Raycaster, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, Texture, Vector2, Vector3, WebGLRenderer,
+} from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { buildFacility } from './facilityMeshes';
+import { isFacilityId, type TwinFacility } from './facilities';
+import { CELL_H, CELL_W, MINE_COLOUR, NEUTRAL_COLOUR, TOWER_DEPTH, type TwinFlat, type TwinLayout } from './layout';
+
+export interface SceneEvents {
+  /** Pixels at the left and right that panels cover, so the towers are framed in the open middle. */
+  insets?: () => { left: number; right: number };
+  /** Slide the camera in when the society first appears. Off for tests and for people who prefer less motion. */
+  intro?: boolean;
+  onHover: (id: string | null, x: number, y: number) => void;
+  onSelect: (id: string | null) => void;
+}
+
+const IDENTITY = new Quaternion();
+const MARK_MINE = 0x0e7c86;
+const MARK_SEL = 0x14202b;
+
+interface Look { top: number; horizon: number; ground: number; plaza: number; lawn: number; court: number; road: number; hemi: number; sun: number; env: number; glow: number; lamp: number; exposure: number; filler: number; concrete: number; trim: number }
+const DAY: Look = { top: 0x7ea8d6, horizon: 0xf6efe4, ground: 0xc9c6bd, plaza: 0xd6d1c6, lawn: 0x9bb28a, court: 0x6fa35e, road: 0x40454c, hemi: 0.55, sun: 2.5, env: 0.55, glow: 0, lamp: 0, exposure: 0.95, filler: 0xe9ecef, concrete: 0xe2e5e8, trim: 0xc9ced3 };
+const NIGHT: Look = { top: 0x050b19, horizon: 0x1c2c4a, ground: 0x1f2630, plaza: 0x2a313b, lawn: 0x1d2e25, court: 0x1f3a2a, road: 0x14171c, hemi: 0.25, sun: 0.35, env: 0.28, glow: 0.06, lamp: 1.6, exposure: 0.95, filler: 0x3f4a5c, concrete: 0x8a93a0, trim: 0x6d7683 };
+
+/** Same numbers every time, so the surroundings never jump around. */
+function seeded(seed: number) { let x = seed; return () => { x = (x * 1664525 + 1013904223) % 4294967296; return x / 4294967296; }; }
+
+/** Halfway colour between two hex colours. */
+function mid(a: number, b: number): number { const c = new Color(a).lerp(new Color(b), 0.55); return c.getHex(); }
+
+function skyTexture(top: number, horizon: number): CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 8; c.height = 256;
+  const g = c.getContext('2d');
+  if (g) {
+    const grad = g.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, `#${top.toString(16).padStart(6, '0')}`);
+    grad.addColorStop(0.45, `#${mid(top, horizon).toString(16).padStart(6, '0')}`);
+    grad.addColorStop(0.75, `#${horizon.toString(16).padStart(6, '0')}`);
+    grad.addColorStop(1, `#${horizon.toString(16).padStart(6, '0')}`);
+    g.fillStyle = grad; g.fillRect(0, 0, 8, 256);
+  }
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
+}
+
+/** One floor of side windows, repeated up the walls of a tower. */
+function facadeTexture(): CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const g = c.getContext('2d');
+  if (g) {
+    g.fillStyle = '#e4e7ea'; g.fillRect(0, 0, 128, 128);
+    const grad = g.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0, '#a9bfd2'); grad.addColorStop(1, '#6f8aa4');
+    g.fillStyle = grad; g.fillRect(14, 22, 100, 78);
+    g.strokeStyle = '#cfd5da'; g.lineWidth = 3; g.strokeRect(14, 22, 100, 78);
+    g.beginPath(); g.moveTo(64, 22); g.lineTo(64, 100); g.stroke();
+  }
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 4; return t;
+}
+
+/** The three.js side of the 3D view: towers drawn as plain concrete-and-glass buildings from the flats the admin entered. Renders only when something changes. */
+export class TwinScene {
+  private renderer: WebGLRenderer;
+  private scene = new Scene();
+  private camera = new PerspectiveCamera(40, 1, 0.1, 700);
+  private controls: OrbitControls;
+  private ray = new Raycaster();
+  private slabs: InstancedMesh | null = null;
+  private flats: TwinFlat[] = [];
+  private index = new Map<string, number>();
+  private markMine = new LineSegments(new EdgesGeometry(new BoxGeometry(1, 1, 1)), new LineBasicMaterial({ color: MARK_MINE }));
+  private markSel = new LineSegments(new EdgesGeometry(new BoxGeometry(1, 1, 1)), new LineBasicMaterial({ color: MARK_SEL }));
+  private down: { x: number; y: number } | null = null;
+  private raf = 0;
+  private obs: ResizeObserver;
+  private center = new Vector3();
+  private labels: { el: HTMLElement; at: Vector3 }[] = [];
+  private world = new Group(); // everything that is rebuilt with the layout
+  private night = false;
+  private introDone = false;
+  private envTex: Texture;
+  private sky: Texture;
+  private groundMat = new MeshStandardMaterial({ color: DAY.ground, roughness: 1 });
+  private plazaMat = new MeshStandardMaterial({ color: DAY.plaza, roughness: 0.95 });
+  private gardenMat = new MeshStandardMaterial({ color: 0x4f9a5a, roughness: 0.9 });
+  private courtMat = new MeshStandardMaterial({ color: DAY.court, roughness: 1 });
+  private lawnMat = new MeshStandardMaterial({ color: DAY.lawn, roughness: 1 });
+  private roadMat = new MeshStandardMaterial({ color: DAY.road, roughness: 0.9 });
+  private concrete = new MeshStandardMaterial({ color: 0xeceeef, roughness: 0.85 });
+  private dark = new MeshStandardMaterial({ color: 0xc9ced3, roughness: 0.8 });
+  private glass = new MeshStandardMaterial({ color: 0xffffff, metalness: 0.4, roughness: 0.22, envMapIntensity: 1.4, emissive: 0xffffff, emissiveIntensity: 0 });
+  private fillerMat = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+  private lampMat = new MeshStandardMaterial({ color: 0xfff1cf, emissive: 0xffd98a, emissiveIntensity: 0 });
+  private hemi = new HemisphereLight(0xffffff, 0xb8b4a8, DAY.hemi);
+  private sun = new DirectionalLight(0xffe8c8, DAY.sun);
+  private facade = facadeTexture();
+  private owned: (Material | Texture)[] = [];
+  private facs: TwinFacility[] = [];
+  private facGroup = new Group();
+  private facOwned: { dispose(): void }[] = [];
+  private colourMap: Map<string, number> | null = null;
+  private cw = 0; // width of the towers' layout, for the compound wall
+  private facLabels: { el: HTMLElement; at: Vector3 }[] = [];
+
+  constructor(private host: HTMLElement, private ev: SceneEvents) {
+    this.renderer = new WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFSoftShadowMap;
+    this.renderer.domElement.setAttribute('aria-hidden', 'true');
+    this.renderer.domElement.style.touchAction = 'none';
+    host.appendChild(this.renderer.domElement);
+
+    const pm = new PMREMGenerator(this.renderer);
+    this.envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    pm.dispose();
+    this.scene.environment = this.envTex;
+    this.scene.environmentIntensity = DAY.env;
+
+    this.sky = skyTexture(DAY.top, DAY.horizon);
+    this.scene.background = this.sky;
+    this.scene.fog = new Fog(DAY.horizon, 90, 300);
+    this.scene.add(this.hemi, new AmbientLight(0xffffff, 0.15), this.sun, this.sun.target);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.04;
+
+    const ground = new Mesh(new PlaneGeometry(900, 900), this.groundMat);
+    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; ground.receiveShadow = true;
+    this.scene.add(ground, this.world, this.facGroup);
+    this.markMine.visible = false; this.markSel.visible = false;
+    this.scene.add(this.markMine, this.markSel);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = false;
+    this.controls.maxPolarAngle = Math.PI / 2 - 0.06;
+    this.controls.addEventListener('change', () => this.draw());
+
+    const el = this.renderer.domElement;
+    el.addEventListener('pointermove', this.move);
+    el.addEventListener('pointerleave', this.leave);
+    el.addEventListener('pointerdown', this.pdown);
+    el.addEventListener('pointerup', this.pup);
+    this.obs = new ResizeObserver(() => this.resize());
+    this.obs.observe(host);
+    this.resize();
+  }
+
+  private resize() {
+    const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
+    this.renderer.setSize(w, h, false);
+    this.renderer.domElement.style.width = '100%'; this.renderer.domElement.style.height = '100%';
+    this.camera.aspect = w / h;
+    const { left, right } = this.ev.insets?.() ?? { left: 0, right: 0 };
+    this.camera.clearViewOffset();
+    if (left || right) this.camera.setViewOffset(w, h, -(left - right) / 2, 0, w, h); // slide the picture into the open middle
+    this.camera.updateProjectionMatrix();
+    this.draw();
+  }
+
+  private draw() {
+    cancelAnimationFrame(this.raf);
+    this.raf = requestAnimationFrame(() => { this.renderer.render(this.scene, this.camera); this.placeLabels(); });
+  }
+
+  private placeLabels() {
+    this.camera.updateMatrixWorld();
+    const w = this.host.clientWidth, h = this.host.clientHeight;
+    const { left, right } = this.ev.insets?.() ?? { left: 0, right: 0 };
+    const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    for (const l of [...this.labels, ...this.facLabels]) {
+      const p = l.at.clone().project(this.camera);
+      const x = ((p.x + 1) / 2) * w;
+      let y = ((1 - p.y) / 2) * h;
+      const visible = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1 && !(left && x - (l.el.offsetWidth || 70) / 2 < left) && !(right && x + (l.el.offsetWidth || 70) / 2 > w - right);
+      l.el.style.display = visible ? '' : 'none';
+      if (!visible) continue;
+      const lw = l.el.offsetWidth || 70, lh = l.el.offsetHeight || 24;
+      for (let tries = 0; tries < 6; tries++) { // two labels never sit on top of each other: lift the later one
+        const hit = placed.find((r) => x - lw / 2 < r.x1 && x + lw / 2 > r.x0 && y - lh < r.y1 && y > r.y0);
+        if (!hit) break;
+        y = hit.y0 - 2;
+      }
+      placed.push({ x0: x - lw / 2, x1: x + lw / 2, y0: y - lh, y1: y });
+      l.el.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`;
+    }
+  }
+
+  /** Day or night. Night darkens the sky, lights the windows and the street lamps. */
+  setNight(on: boolean) {
+    this.night = on;
+    const k = on ? NIGHT : DAY;
+    this.sky.dispose();
+    this.sky = skyTexture(k.top, k.horizon);
+    this.scene.background = this.sky;
+    this.scene.fog!.color.setHex(k.horizon);
+    this.groundMat.color.setHex(k.ground); this.plazaMat.color.setHex(k.plaza); this.lawnMat.color.setHex(k.lawn); this.courtMat.color.setHex(k.court); this.roadMat.color.setHex(k.road);
+    this.hemi.intensity = k.hemi; this.sun.intensity = k.sun; this.scene.environmentIntensity = k.env;
+    this.glass.emissiveIntensity = k.glow; this.lampMat.emissiveIntensity = k.lamp;
+    this.renderer.toneMappingExposure = k.exposure;
+    this.fillerMat.color.setHex(k.filler); this.concrete.color.setHex(k.concrete); this.dark.color.setHex(k.trim);
+    if (this.colourMap) this.setColours(this.colourMap); else this.draw();
+  }
+  get isNight() { return this.night; }
+
+  private clearWorld() {
+    for (const lab of this.labels) lab.el.remove();
+    this.labels = [];
+    for (const c of [...this.world.children]) {
+      this.world.remove(c);
+      (c as Mesh).geometry?.dispose();
+      (c as InstancedMesh).dispose?.();
+    }
+    for (const o of this.owned) o.dispose();
+    this.owned = [];
+    if (this.slabs) { this.scene.remove(this.slabs); this.slabs.geometry.dispose(); this.slabs.dispose(); this.slabs = null; }
+  }
+
+  setLayout(l: TwinLayout) {
+    this.clearWorld();
+    this.flats = l.flats;
+    this.index = new Map(l.flats.map((f, i) => [f.id, i]));
+    const m = new Matrix4();
+    const add = <T extends Mesh | InstancedMesh>(o: T, shadow = true): T => { o.castShadow = shadow; o.receiveShadow = true; this.world.add(o); return o; };
+
+    // towers: concrete body with side windows, roof, thin base, fins and floor ledges on the front
+    const fins: Matrix4[] = [], ledges: Matrix4[] = [], planters: Matrix4[] = [];
+    const rt = seeded(5);
+    for (const t of l.towers) {
+      const mats = this.sideMaterials(t.width, t.height);
+      const body = add(new Mesh(new BoxGeometry(t.width, t.height, t.depth), mats));
+      body.position.set(t.x + t.width / 2, t.height / 2, 0);
+      const roof = add(new Mesh(new BoxGeometry(t.width + 0.35, 0.22, t.depth + 0.35), this.dark));
+      roof.position.set(t.x + t.width / 2, t.height + 0.11, 0);
+      const plant = add(new Mesh(new BoxGeometry(t.width * 0.42, 0.55, t.depth * 0.5), this.concrete));
+      plant.position.set(t.x + t.width * 0.35, t.height + 0.22 + 0.275, -0.3);
+      if (t.height >= 5) { // a stepped crown and a mast on the taller towers
+        const crown = add(new Mesh(new BoxGeometry(t.width * 0.66, 0.9, t.depth * 0.66), this.concrete));
+        crown.position.set(t.x + t.width * 0.5, t.height + 0.22 + 0.45, 0.1);
+        const band = add(new Mesh(new BoxGeometry(t.width * 0.62, 0.34, 0.06), this.glass), false);
+        band.position.set(t.x + t.width * 0.5, t.height + 0.22 + 0.5, t.depth * 0.33 + 0.12);
+        const mast = add(new Mesh(new CylinderGeometry(0.03, 0.05, 2.4, 8), this.dark));
+        mast.position.set(t.x + t.width * 0.5, t.height + 0.22 + 0.9 + 1.2, 0.1);
+      }
+      const base = add(new Mesh(new BoxGeometry(t.width + 0.9, 0.14, t.depth + 0.9), this.dark));
+      base.position.set(t.x + t.width / 2, 0.07, 0);
+      const cols = Math.round(t.width / CELL_W), rows = Math.round(t.height / CELL_H);
+      for (let i = 0; i <= cols; i++) fins.push(new Matrix4().compose(new Vector3(t.x + i * CELL_W, t.height / 2, TOWER_DEPTH / 2 + 0.03), IDENTITY, new Vector3(0.1, t.height, 0.26)));
+      for (let r = 0; r <= rows; r++) ledges.push(new Matrix4().compose(new Vector3(t.x + t.width / 2, r * CELL_H, TOWER_DEPTH / 2 + 0.09), IDENTITY, new Vector3(t.width + 0.1, 0.07, 0.36)));
+      for (let r = 3; r < rows; r += 3) { // green terraces: planter boxes on some floors, a different pattern on each tower
+        for (let i = 0; i < cols; i++) if (rt() < 0.55) planters.push(new Matrix4().compose(new Vector3(t.x + (i + 0.5) * CELL_W, r * CELL_H + 0.1, TOWER_DEPTH / 2 + 0.3), IDENTITY, new Vector3(CELL_W * 0.86, 0.2, 0.5)));
+      }
+      if (t.height >= 5 && Math.round(t.x) % 2 === 0) { // a roof garden on some towers
+        const garden = add(new Mesh(new BoxGeometry(t.width * 0.9, 0.12, t.depth * 0.9), this.gardenMat), false);
+        garden.position.set(t.x + t.width / 2, t.height + 0.3, 0);
+      }
+      const el = document.createElement('div');
+      el.className = 'twin-label';
+      el.textContent = t.name;
+      el.setAttribute('aria-hidden', 'true');
+      this.host.appendChild(el);
+      this.labels.push({ el, at: new Vector3(t.x + t.width / 2, t.height + 1.1, 0) });
+    }
+    const trim = (ms: Matrix4[]) => { const mesh = add(new InstancedMesh(new BoxGeometry(1, 1, 1), this.concrete, ms.length)); ms.forEach((x, i) => mesh.setMatrixAt(i, x)); return mesh; };
+    if (fins.length) { trim(fins); trim(ledges); }
+    if (planters.length) { const pm = add(new InstancedMesh(new BoxGeometry(1, 1, 1), this.gardenMat, planters.length)); planters.forEach((x, i) => pm.setMatrixAt(i, x)); }
+
+    if (l.flats.length) {
+      const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), this.glass, l.flats.length);
+      l.flats.forEach((f, i) => { m.compose(new Vector3(f.x, f.y, f.z), IDENTITY, new Vector3(f.w, f.h, f.d)); mesh.setMatrixAt(i, m); mesh.setColorAt(i, new Color(NEUTRAL_COLOUR)); });
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.castShadow = true;
+      this.scene.add(mesh);
+      this.slabs = mesh;
+      this.buildSurroundings(l);
+      if (this.colourMap) this.setColours(this.colourMap);
+    }
+
+    const w = Math.max(l.width, 4), h = Math.max(l.height, 3);
+    this.center.set(l.width / 2, h / 2.3, 0);
+    // the sun's shadow box follows the society
+    this.sun.position.set(this.center.x - 34, 58, 40);
+    this.sun.target.position.set(this.center.x, 0, 2);
+    const sc = this.sun.shadow.camera;
+    const reach = Math.max(30, w / 2 + 26);
+    sc.left = -reach; sc.right = reach; sc.top = reach * 0.8; sc.bottom = -reach * 0.8; sc.near = 5; sc.far = 160;
+    sc.updateProjectionMatrix();
+
+    const dist = Math.max((w + 22) * 1.1, h * 2.2, 24);
+    this.controls.target.copy(this.center);
+    this.controls.minDistance = 4; this.controls.maxDistance = dist * 3;
+    const rest = new Vector3(this.center.x - dist * 0.2, this.center.y + dist * 0.55, dist * 0.95);
+    if (this.ev.intro && !this.introDone && l.flats.length) {
+      this.introDone = true;
+      this.fly(rest.clone().multiplyScalar(1).add(new Vector3(-dist * 0.35, dist * 0.55, dist * 0.7)), rest);
+    } else {
+      this.camera.position.copy(rest);
+      this.controls.update();
+      this.draw();
+    }
+  }
+
+  /** A short, calm camera move from high and far to the resting view. */
+  private fly(from: Vector3, to: Vector3) {
+    const start = performance.now(), ms = 1700;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - start) / ms), e = 1 - Math.pow(1 - k, 3);
+      this.camera.position.lerpVectors(from, to, e);
+      this.controls.update();
+      this.renderer.render(this.scene, this.camera);
+      this.placeLabels();
+      if (k < 1) this.raf = requestAnimationFrame(step);
+    };
+    cancelAnimationFrame(this.raf);
+    this.raf = requestAnimationFrame(step);
+  }
+
+  private sideMaterials(width: number, height: number): Material[] {
+    const side = (reps: number) => { const t = this.facade.clone(); t.needsUpdate = true; t.repeat.set(reps, Math.max(1, Math.round(height / CELL_H))); this.owned.push(t); const mat = new MeshStandardMaterial({ map: t, roughness: 0.55, metalness: 0.1 }); this.owned.push(mat); return mat; };
+    const sides = side(Math.max(1, Math.round(TOWER_DEPTH / CELL_W)));
+    const back = side(Math.max(1, Math.round(width / CELL_W)));
+    // order: +x, -x, +y (roof), -y, +z (front, covered by the flat panes), -z (back)
+    return [sides, sides, this.dark, this.dark, this.concrete, back];
+  }
+
+  /** Plaza, road with lamps, lawns, trees and plain blocks around. Decoration only: it stands for nothing real. */
+  private buildSurroundings(l: TwinLayout) {
+    const rnd = seeded(11);
+    const cx = l.width / 2;
+    const span = l.width + 70;
+    const m = new Matrix4();
+    const plane = (mat: Material, w: number, d: number, x: number, z: number, y: number) => { const p = new Mesh(new PlaneGeometry(w, d), mat); p.rotation.x = -Math.PI / 2; p.position.set(x, y, z); p.receiveShadow = true; this.world.add(p); return p; };
+    const front = TOWER_DEPTH / 2;
+    plane(this.plazaMat, l.width + 16, 24, cx, front - 0.5, 0.004);       // paved plaza under and around the towers
+    plane(this.dark, span, 1.3, cx, front + 9.1, 0.012);                    // pavement
+    plane(this.roadMat, span, 4, cx, front + 11.75, 0.012);                  // road
+    plane(this.dark, span, 1.3, cx, front + 14.4, 0.012);                   // pavement across
+    plane(this.lawnMat, span, 70, cx, front + 50, 0.006);                   // lawn beyond the road
+    plane(this.lawnMat, span, 14, cx, -front - 13.5, 0.006);                // lawn behind
+    // the walled compound: green courtyard, a ring road round the towers, paths
+    this.cw = l.width;
+    const x0 = -13, x1 = l.width + 13, zf = front + 8.8, zb = -front - 12;
+    plane(this.courtMat, x1 - x0, zf - zb, (x0 + x1) / 2, (zf + zb) / 2, 0.008);
+    const ring = (w: number, d: number, x: number, z: number) => plane(this.roadMat, w, d, x, z, 0.014);
+    ring(x1 - x0 - 3, 2.2, (x0 + x1) / 2, front + 3);          // front inner road
+    ring(x1 - x0 - 3, 2.2, (x0 + x1) / 2, zb + 2.5);           // back inner road
+    ring(2.2, zf - zb - 3, x0 + 2, (zf + zb) / 2);              // left inner road
+    ring(2.2, zf - zb - 3, x1 - 2, (zf + zb) / 2);              // right inner road
+    plane(this.plazaMat, l.width + 4, front * 2 + 3, cx, 0, 0.01); // paved forecourt under the towers
+    const dashes = new InstancedMesh(new PlaneGeometry(1.1, 0.09), new MeshStandardMaterial({ color: 0xf1f1ee, roughness: 0.9 }), Math.floor(span / 2.4));
+    this.owned.push(dashes.material as Material);
+    for (let i = 0; i < dashes.count; i++) { m.compose(new Vector3(cx - span / 2 + 1 + i * 2.4, 0.016, front + 11.75), new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2), new Vector3(1, 1, 1)); dashes.setMatrixAt(i, m); }
+    this.world.add(dashes);
+
+    // street lamps along the pavement
+    const lampN = Math.floor(span / 7);
+    const poles = new InstancedMesh(new CylinderGeometry(0.03, 0.04, 2.2, 8), this.dark, lampN);
+    const heads = new InstancedMesh(new SphereGeometry(0.11, 10, 8), this.lampMat, lampN);
+    for (let i = 0; i < lampN; i++) {
+      const x = cx - span / 2 + 3 + i * 7;
+      m.compose(new Vector3(x, 1.1, front + 9.2), IDENTITY, new Vector3(1, 1, 1)); poles.setMatrixAt(i, m);
+      m.compose(new Vector3(x, 2.25, front + 9.2), IDENTITY, new Vector3(1, 1, 1)); heads.setMatrixAt(i, m);
+    }
+    poles.castShadow = true; this.world.add(poles, heads);
+
+    // a few cars on the road, same every time
+    const carBody = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.35 }), 16);
+    const carTop = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ color: 0x28303b, roughness: 0.3, metalness: 0.2 }), 16);
+    this.owned.push(carBody.material as Material, carTop.material as Material);
+    const carCols = [0xf1f1ee, 0x2e3138, 0x8c2f2a, 0x3d5a80, 0xb7bcc2, 0x2f5d4a].map((c) => new Color(c));
+    for (let i = 0; i < 16; i++) {
+      const dirn = i % 2 ? 1 : -1, x = cx - span / 2 + 2 + rnd() * (span - 4), z = front + 11.75 + dirn * 0.9;
+      m.compose(new Vector3(x, 0.42, z), IDENTITY, new Vector3(1.9, 0.5, 0.95)); carBody.setMatrixAt(i, m);
+      m.compose(new Vector3(x - 0.1, 0.8, z), IDENTITY, new Vector3(1.0, 0.3, 0.8)); carTop.setMatrixAt(i, m);
+      carBody.setColorAt(i, carCols[i % carCols.length]);
+    }
+    carBody.castShadow = true; carTop.castShadow = true; this.world.add(carBody, carTop);
+
+    // courtyard life: palms, a fountain, benches, a play area, parked cars and small figures. Still, decoration only.
+    const palmTrunk = new MeshStandardMaterial({ color: 0x8a6f52, roughness: 1 }), palmLeaf = new MeshStandardMaterial({ color: 0x4e8f4a, roughness: 0.9 });
+    this.owned.push(palmTrunk, palmLeaf);
+    const palmPts: [number, number][] = [];
+    for (let i = 0; i < 16; i++) palmPts.push([x0 + 4 + i * ((x1 - x0 - 8) / 15), front + 8.1]);
+    for (let i = 0; i < 10; i++) palmPts.push([x0 + 4 + i * ((x1 - x0 - 8) / 9), zb + 4.4]);
+    const pt = new InstancedMesh(new CylinderGeometry(0.06, 0.1, 1, 6), palmTrunk, palmPts.length);
+    const pf = new InstancedMesh(new ConeGeometry(0.9, 0.35, 7), palmLeaf, palmPts.length);
+    palmPts.forEach(([x, z], i) => {
+      const hh = 1.7 + rnd() * 0.7;
+      m.compose(new Vector3(x, hh / 2, z), IDENTITY, new Vector3(1, hh, 1)); pt.setMatrixAt(i, m);
+      m.compose(new Vector3(x, hh + 0.1, z), IDENTITY, new Vector3(1, 1, 1)); pf.setMatrixAt(i, m);
+    });
+    pt.castShadow = true; pf.castShadow = true; this.world.add(pt, pf);
+    const fx = cx, fz = -front - 5;
+    const basin = new Mesh(new CylinderGeometry(1.6, 1.7, 0.3, 28), this.plazaMat); basin.position.set(fx, 0.15, fz);
+    const water = new Mesh(new CylinderGeometry(1.4, 1.4, 0.05, 28), new MeshStandardMaterial({ color: 0x59bfe6, roughness: 0.1, metalness: 0.1 }));
+    water.position.set(fx, 0.3, fz);
+    const jet = new Mesh(new CylinderGeometry(0.06, 0.1, 0.9, 8), this.concrete); jet.position.set(fx, 0.7, fz);
+    this.owned.push(water.material as Material);
+    this.world.add(basin, water, jet);
+    const benchMat = new MeshStandardMaterial({ color: 0x8b5e3c, roughness: 0.8 });
+    const bench = new InstancedMesh(new BoxGeometry(1.3, 0.14, 0.38), benchMat, 10);
+    this.owned.push(benchMat);
+    for (let i = 0; i < 10; i++) { m.compose(new Vector3(x0 + 7 + i * ((x1 - x0 - 14) / 9), 0.28, zb + 7.5), IDENTITY, new Vector3(1, 1, 1)); bench.setMatrixAt(i, m); }
+    this.world.add(bench);
+    const playMat = [0xe0574c, 0xf2b441, 0x3f8fd2].map((c) => { const q = new MeshStandardMaterial({ color: c, roughness: 0.6 }); this.owned.push(q); return q; });
+    for (let i = 0; i < 3; i++) { const pm = new Mesh(new BoxGeometry(0.9, 0.5 + i * 0.35, 0.9), playMat[i]); pm.position.set(x1 - 6 + i * 1.3, (0.5 + i * 0.35) / 2, zb + 8); pm.castShadow = true; this.world.add(pm); }
+    const people = new InstancedMesh(new CylinderGeometry(0.09, 0.09, 0.42, 8), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), 40);
+    this.owned.push(people.material as Material);
+    const pcols = [0xd9534f, 0x3b82c4, 0xf0b429, 0x6aa84f, 0x8e6bbf, 0xffffff].map((c) => new Color(c));
+    for (let i = 0; i < 40; i++) { m.compose(new Vector3(x0 + 4 + rnd() * (x1 - x0 - 8), 0.22, zb + 6 + rnd() * (zf - zb - 12)), IDENTITY, new Vector3(1, 1, 1)); people.setMatrixAt(i, m); people.setColorAt(i, pcols[i % pcols.length]); }
+    this.world.add(people);
+
+    // trees: a trunk and two soft crowns, a few greens
+    const spots: Vector3[] = [];
+    for (let i = 0; i < 26; i++) spots.push(new Vector3(x0 + 3.5 + rnd() * (x1 - x0 - 7), 0, i % 2 ? zb + 4.5 + rnd() * 2 : front + 4.9 + rnd() * 0.5)); // courtyard
+    for (let i = 0; i < 12; i++) spots.push(new Vector3(i % 2 ? x0 + 4.2 : x1 - 4.2, 0, zb + 5 + rnd() * (zf - zb - 10)));
+    for (let i = 0; i < 34; i++) spots.push(new Vector3(cx + (rnd() - 0.5) * (l.width + 80), 0, front + 17 + rnd() * 22));
+    for (let i = 0; i < 14; i++) spots.push(new Vector3(cx + (rnd() - 0.5) * (l.width + 40), 0, -front - 6 - rnd() * 8));
+    for (let i = 0; i < 10; i++) spots.push(new Vector3(cx - l.width / 2 + rnd() * l.width, 0, front + 2.6 + rnd() * 0.8)); // along the plaza edge
+    const trunkMat = new MeshStandardMaterial({ color: 0x6b5a4a, roughness: 1 });
+    const crownMat = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+    this.owned.push(trunkMat, crownMat);
+    const trunks = new InstancedMesh(new CylinderGeometry(0.07, 0.11, 1, 8), trunkMat, spots.length);
+    const crownA = new InstancedMesh(new IcosahedronGeometry(1, 1), crownMat, spots.length);
+    const crownB = new InstancedMesh(new IcosahedronGeometry(1, 1), crownMat, spots.length);
+    const greens = [0x5f8a5a, 0x6f9a62, 0x517d51, 0x7ca066, 0x648f5c].map((c) => new Color(c));
+    spots.forEach((p, i) => {
+      const s = 0.6 + rnd() * 0.6, trunk = 0.9 * s;
+      m.compose(new Vector3(p.x, trunk / 2, p.z), IDENTITY, new Vector3(s, trunk, s)); trunks.setMatrixAt(i, m);
+      m.compose(new Vector3(p.x, trunk + 0.55 * s, p.z), IDENTITY, new Vector3(0.75 * s, 0.7 * s, 0.75 * s)); crownA.setMatrixAt(i, m);
+      m.compose(new Vector3(p.x + 0.2 * s, trunk + 1.05 * s, p.z - 0.1 * s), IDENTITY, new Vector3(0.52 * s, 0.5 * s, 0.52 * s)); crownB.setMatrixAt(i, m);
+      const c = greens[Math.floor(rnd() * greens.length)]; crownA.setColorAt(i, c); crownB.setColorAt(i, c);
+    });
+    for (const t of [trunks, crownA, crownB]) { t.castShadow = true; t.receiveShadow = true; this.world.add(t); }
+
+    // plain light blocks far behind and beside, to suggest a city without drawing one
+    const fillers: { x: number; z: number; w: number; d: number; h: number }[] = [];
+    for (let i = 0; i < 56; i++) {
+      const x = cx + (rnd() - 0.5) * (l.width + 170);
+      const z = -front - 26 - rnd() * 80;
+      fillers.push({ x, z, w: 3 + rnd() * 5, d: 3 + rnd() * 5, h: 3 + rnd() * rnd() * Math.max(10, l.height * 1.1) });
+    }
+    for (let i = 0; i < 22; i++) { // white blocks beside and behind the compound
+      const left = i % 2 === 0;
+      fillers.push({ x: left ? x0 - 5 - rnd() * 22 : x1 + 5 + rnd() * 22, z: zb - 4 + rnd() * (zf - zb + 30), w: 4 + rnd() * 5, d: 4 + rnd() * 5, h: 3 + rnd() * 9 });
+    }
+    const blocks = new InstancedMesh(new BoxGeometry(1, 1, 1), this.fillerMat, fillers.length);
+    fillers.forEach((f, i) => { m.compose(new Vector3(f.x, f.h / 2, f.z), IDENTITY, new Vector3(f.w, f.h, f.d)); blocks.setMatrixAt(i, m); const g = 0.82 + rnd() * 0.14; blocks.setColorAt(i, new Color(g, g + 0.01, g + 0.02)); });
+    blocks.receiveShadow = true; this.world.add(blocks);
+  }
+
+  /** The society's amenities, parking, gates and water tank. Call again whenever their live status changes. */
+  setFacilities(list: TwinFacility[]) {
+    for (const c of [...this.facGroup.children]) this.facGroup.remove(c);
+    for (const o of this.facOwned) o.dispose();
+    this.facOwned = [];
+    for (const l of this.facLabels) l.el.remove();
+    this.facLabels = [];
+    this.facs = list;
+    this.buildWall(list);
+    for (const f of list) {
+      this.facGroup.add(buildFacility(f, { concrete: this.concrete, dark: this.dark, glass: this.glass }, this.facOwned));
+      const el = document.createElement('div');
+      el.className = 'twin-label twin-label-fac';
+      const dot = document.createElement('i');
+      dot.className = `twin-status twin-status-${f.tone}`;
+      el.append(dot, document.createTextNode(f.title));
+      el.setAttribute('aria-hidden', 'true');
+      this.host.appendChild(el);
+      this.facLabels.push({ el, at: new Vector3(f.x, f.h + 0.9, f.z) });
+    }
+    this.draw();
+  }
+
+  /** The compound wall, with an opening wherever a gate stands. Decoration, like the roads. */
+  private buildWall(list: TwinFacility[]) {
+    if (!this.cw) return;
+    const wallMat = new MeshStandardMaterial({ color: 0xc9a79a, roughness: 0.9 });
+    const capMat = new MeshStandardMaterial({ color: 0xe6d6cc, roughness: 0.8 });
+    this.facOwned.push(wallMat, capMat);
+    const x0 = -13, x1 = this.cw + 13, zf = TOWER_DEPTH / 2 + 8.8, zb = -TOWER_DEPTH / 2 - 12, hgt = 0.9, t = 0.35;
+    const seg = (w: number, d: number, x: number, z: number) => {
+      const g = new BoxGeometry(w, hgt, d), c = new BoxGeometry(w + 0.1, 0.1, d + 0.1);
+      this.facOwned.push(g, c);
+      const a = new Mesh(g, wallMat), b = new Mesh(c, capMat);
+      a.position.set(x, hgt / 2, z); b.position.set(x, hgt + 0.05, z); a.castShadow = true; a.receiveShadow = true;
+      this.facGroup.add(a, b);
+    };
+    const gaps = list.filter((f) => f.kind === 'gate').map((f) => [f.x - 2.4, f.x + 2.4]).sort((a, b) => a[0] - b[0]);
+    let from = x0;
+    for (const [a, b] of gaps) { if (a > from) seg(a - from, t, (a + from) / 2, zf); from = Math.max(from, b); }
+    if (x1 > from) seg(x1 - from, t, (x1 + from) / 2, zf);
+    seg(x1 - x0, t, (x0 + x1) / 2, zb);
+    seg(t, zf - zb, x0, (zf + zb) / 2);
+    seg(t, zf - zb, x1, (zf + zb) / 2);
+  }
+
+  /** Base colours by flat id (a hex number). Flats not in the map are neutral. */
+  setColours(map: Map<string, number>) {
+    this.colourMap = map;
+    if (!this.slabs) return;
+    const c = new Color();
+    const gain = this.night ? 2.6 : 1; // at night the colours are lifted so they stay readable against the dark
+    this.flats.forEach((f, i) => { c.setHex(map.get(f.id) ?? NEUTRAL_COLOUR).multiplyScalar(gain); this.slabs!.setColorAt(i, c); });
+    if (this.slabs.instanceColor) this.slabs.instanceColor.needsUpdate = true;
+    this.draw();
+  }
+
+  private place(mark: LineSegments, id: string | null) {
+    const f = id ? this.flats[this.index.get(id) ?? -1] : undefined;
+    mark.visible = !!f;
+    if (f) { mark.position.set(f.x, f.y, f.z); mark.scale.set(f.w + 0.1, f.h + 0.1, f.d + 0.14); }
+  }
+  setMine(id: string | null) { this.place(this.markMine, id); this.draw(); }
+  setSelected(id: string | null) {
+    const fac = isFacilityId(id) ? this.facs.find((x) => x.id === id) : undefined;
+    if (fac) { this.markSel.visible = true; this.markSel.position.set(fac.x, Math.max(fac.h, 0.6) / 2, fac.z); this.markSel.scale.set(fac.w + 0.4, Math.max(fac.h, 0.6) + 0.3, fac.d + 0.4); }
+    else this.place(this.markSel, id);
+    this.draw();
+  }
+
+  private pick(e: PointerEvent): string | null {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    this.ray.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+    const flat = this.slabs ? this.ray.intersectObject(this.slabs)[0] : undefined;
+    const fac = this.ray.intersectObjects(this.facGroup.children, true)[0];
+    let facId: string | null = null;
+    for (let o: Object3D | null = fac ? fac.object : null; o && !facId; o = o.parent) if (typeof o.userData.fid === 'string') facId = o.userData.fid;
+    if (facId && (!flat || fac!.distance < flat.distance)) return facId;
+    return flat && flat.instanceId !== undefined ? this.flats[flat.instanceId]?.id ?? null : null;
+  }
+  private move = (e: PointerEvent) => { if (e.buttons === 0) this.ev.onHover(this.pick(e), e.clientX, e.clientY); };
+  private leave = () => this.ev.onHover(null, 0, 0);
+  private pdown = (e: PointerEvent) => { this.down = { x: e.clientX, y: e.clientY }; };
+  private pup = (e: PointerEvent) => {
+    const d = this.down; this.down = null;
+    if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) this.ev.onSelect(this.pick(e)); // a tap, not a drag
+  };
+
+  /** Where a flat is on the screen right now (client pixels), for tests and for placing the card. */
+  screenPointOf(id: string): { x: number; y: number } | null {
+    const fac = isFacilityId(id) ? this.facs.find((x) => x.id === id) : undefined;
+    const f = fac ? undefined : this.flats[this.index.get(id) ?? -1];
+    if (!f && !fac) return null;
+    this.camera.updateMatrixWorld();
+    const p = (fac ? new Vector3(fac.x, Math.max(fac.h, 0.6) * 0.6, fac.z + fac.d / 2) : new Vector3(f!.x, f!.y, f!.z + 0.1)).project(this.camera);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf);
+    this.obs.disconnect();
+    const el = this.renderer.domElement;
+    el.removeEventListener('pointermove', this.move); el.removeEventListener('pointerleave', this.leave); el.removeEventListener('pointerdown', this.pdown); el.removeEventListener('pointerup', this.pup);
+    this.controls.dispose();
+    this.setFacilities([]);
+    this.clearWorld();
+    for (const m of [this.groundMat, this.plazaMat, this.lawnMat, this.courtMat, this.gardenMat, this.roadMat, this.concrete, this.dark, this.glass, this.fillerMat, this.lampMat]) m.dispose();
+    this.facade.dispose(); this.sky.dispose(); this.envTex.dispose();
+    this.renderer.dispose();
+    el.remove();
+  }
+}
+
+export { MINE_COLOUR };

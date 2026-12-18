@@ -1,0 +1,270 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { watchAmenities, watchCounts } from '../../amenities/service';
+import { localDate, type Amenity } from '../../amenities/types';
+import { watchGates } from '../../gates/service';
+import type { Gate } from '../../gates/types';
+import { watchParking, type ParkingSlot } from '../../parking/service';
+import { useNotices } from '../../data/NoticesProvider';
+import type { Profile } from '../../auth/types';
+import { SourceChip } from '../../components/LiveStatusCard';
+import { watchInvoices } from '../../payments/service';
+import { todayStr, type Invoice } from '../../payments/types';
+import { fireView, metricText } from '../../sensors/types';
+import { watchBlocks, watchDirectory, watchFlats } from '../../society/service';
+import type { Block, DirEntry, Flat } from '../../society/types';
+import { MINE_COLOUR, NEUTRAL_COLOUR, TONE_COLOUR, TONE_LABEL, duesTone, flatCard, insightOf, layoutTwin, sameFlat, type DuesTone } from '../../twin/layout';
+import type { TwinScene } from '../../twin/scene';
+import { lineOf } from '../../utilities/types';
+import { amenityLive, amenityOpenNow, facilityLink, gateLive, parkingLive, placeFacilities, isFacilityId, type Live, type TwinFacility } from '../../twin/facilities';
+import { LineChart, Metric, useCurrent, useHistory } from '../utilities/shared';
+import { useMe } from '../complaints/shared';
+
+/** The 3D view. Loaded on demand (it carries the 3D library), see App.tsx. */
+export default function TwinScreen() {
+  const me = useMe();
+  if (!me) return null;
+  return <Inner me={me} />;
+}
+
+const toneChip = (t: DuesTone) => (t === 'paid' ? 'ok' : t === 'overdue' ? 'bad' : t === 'due' ? 'warn' : '');
+
+function Inner({ me }: { me: Profile }) {
+  const [blocks, setBlocks] = useState<Block[] | null>(null);
+  const [flats, setFlats] = useState<Flat[] | null>(null);
+  const [dir, setDir] = useState<DirEntry[]>([]);
+  const [bills, setBills] = useState<Invoice[]>([]);
+  const [amenities, setAmenities] = useState<Amenity[]>([]);
+  const [parking, setParking] = useState<ParkingSlot[]>([]);
+  const [gates, setGates] = useState<Gate[]>([]);
+  const [counts, setCounts] = useState<Map<string, number> | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [selected, setSelected] = useState<string | null>(null);
+  const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [failed, setFailed] = useState('');
+  const [ready, setReady] = useState(false);
+  const [tab, setTab] = useState<'home' | 'water' | 'power'>('home');
+  const [night, setNight] = useState(false);
+  const [insightOpen, setInsightOpen] = useState(false);
+  const notices = useNotices()?.notices ?? null;
+  const host = useRef<HTMLDivElement>(null);
+  const scene = useRef<TwinScene | null>(null);
+  const isAdmin = me.role === 'societyAdmin';
+  const books = isAdmin || me.role === 'accountant';
+  const c = useCurrent();
+
+  useEffect(() => watchBlocks(me, setBlocks, () => setBlocks([])), [me.uid]);
+  useEffect(() => watchFlats(me, setFlats, () => setFlats([])), [me.uid]);
+  useEffect(() => watchDirectory(me, setDir, () => setDir([])), [me.uid]);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []); // keeps "open now" and gate waits current
+  const today = localDate(new Date(now));
+  useEffect(() => watchAmenities(me, setAmenities, () => setAmenities([])), [me.uid]);
+  useEffect(() => watchParking(me, setParking, () => setParking([])), [me.uid]);
+  useEffect(() => watchGates(me, setGates, () => setGates([])), [me.uid]); // only the admin, facility manager and guard may read gates: others get none
+  useEffect(() => watchCounts(me, today, setCounts, () => setCounts(null)), [me.uid, today]);
+  useEffect(() => (books ? watchInvoices(me, setBills, () => setBills([])) : undefined), [me.uid, books]);
+
+  const layout = useMemo(() => layoutTwin(blocks ?? [], flats ?? []), [blocks, flats]);
+  const byId = useMemo(() => new Map(layout.flats.map((f) => [f.id, f])), [layout]);
+  const mineId = useMemo(() => layout.flats.find((f) => me.flat && sameFlat(f.number, me.flat))?.id ?? null, [layout, me.flat]);
+  const dueDay = todayStr();
+  const tones = useMemo(() => {
+    const m = new Map<string, DuesTone>();
+    if (!books) return m;
+    for (const f of layout.flats) m.set(f.id, duesTone(bills.filter((b) => sameFlat(b.flat, f.number)), dueDay));
+    return m;
+  }, [books, layout, bills, dueDay]);
+
+  const facilities = useMemo(() => placeFacilities(layout, {
+    amenities: amenities.map((a) => ({ id: a.id, name: a.name, active: a.active, open: amenityOpenNow(a, new Date(now)) })),
+    parking,
+    gates: gates.map((g) => ({ id: g.id, name: g.name, state: g.state, tone: gateLive(g, now).tone })),
+    tank: layout.flats.length > 0,
+  }), [layout, amenities, parking, gates, now]);
+  // start the 3D scene once, the 3D library is loaded only now
+  useEffect(() => {
+    let dead = false;
+    let made: TwinScene | null = null;
+    void import('../../twin/scene').then(({ TwinScene }) => {
+      if (dead || !host.current) return;
+      try {
+        made = new TwinScene(host.current, { intro: import.meta.env.MODE !== 'e2e' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches, insets: () => (window.matchMedia('(min-width: 1180px)').matches ? { left: 282, right: 312 } : { left: 0, right: 0 }), onHover: (id, x, y) => setHover(id ? { id, x, y } : null), onSelect: (id) => setSelected(id) });
+        scene.current = made;
+        if (import.meta.env.MODE === 'e2e') (window as unknown as { __twin?: TwinScene }).__twin = made;
+        host.current.dataset.ready = 'true';
+        setReady(true);
+      } catch {
+        setFailed('This device cannot draw 3D (WebGL is off). You can still pick a flat from the list below.');
+      }
+    }).catch(() => setFailed('The 3D view could not load. You can still pick a flat from the list below.'));
+    return () => { dead = true; made?.dispose(); scene.current = null; };
+  }, []);
+
+  useEffect(() => { scene.current?.setLayout(layout); scene.current?.setMine(mineId); }, [layout, mineId, ready]);
+  useEffect(() => {
+    const m = new Map<string, number>();
+    for (const f of layout.flats) m.set(f.id, books ? TONE_COLOUR[tones.get(f.id) ?? 'none'] : f.id === mineId ? MINE_COLOUR : NEUTRAL_COLOUR);
+    scene.current?.setColours(m);
+  }, [layout, tones, books, mineId, ready]);
+  useEffect(() => { scene.current?.setFacilities(facilities); scene.current?.setSelected(selected); }, [facilities, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { scene.current?.setSelected(selected); }, [selected, layout]);
+  useEffect(() => { scene.current?.setNight(night); }, [night, ready]);
+
+  const shownId = selected;
+  const shownFac = isFacilityId(shownId) ? facilities.find((x) => x.id === shownId) : undefined;
+  const shown = shownId && !shownFac ? byId.get(shownId) : undefined;
+  const card = shown ? flatCard(shown, dir, me.flat) : null;
+  const liveOf = (shownFac: TwinFacility | undefined): Live | null => {
+    if (!shownFac) return null;
+    if (shownFac.kind === 'amenity') { const a = amenities.find((x) => shownFac.id.endsWith(`:${x.id}`)); return a ? amenityLive(a, counts, today, new Date(now)) : null; }
+    if (shownFac.kind === 'parking') return parkingLive(parking);
+    if (shownFac.kind === 'gate') { const g = gates.find((x) => shownFac.id.endsWith(`:${x.id}`)); return g ? gateLive(g, now) : null; }
+    if (!isAdmin) return { text: 'The live level is shown to the admin only.', tone: 'muted', extra: [] };
+    const m = metricText(c, (r) => r.tankLevel, 0, '%', 'Water tank');
+    return { text: m.text === '--' ? '-- (no reading)' : `Level ${m.text}`, tone: m.text === 'Sensor offline' || m.text === '--' ? 'muted' : 'ok', extra: [] };
+  };
+  const live = liveOf(shownFac);
+  const link = shownFac ? facilityLink(shownFac.kind, me.role) : null;
+  const clock = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const tone = shown && books ? tones.get(shown.id) ?? 'none' : null;
+  const fire = fireView(c);
+  const empty = blocks !== null && flats !== null && layout.flats.length === 0;
+  const selectedFlat = selected && !isFacilityId(selected) ? byId.get(selected) : undefined;
+  const insight = useMemo(() => insightOf(layout, selectedFlat?.block ?? null, dir, books ? tones : null), [layout, selectedFlat, dir, books, tones]);
+  const tabs = isAdmin ? ([['home', 'Home'], ['water', 'Water'], ['power', 'Power']] as const) : ([['home', 'Home']] as const);
+  const recent = (notices ?? []).slice(0, 3);
+  // what the pointer is over, with its values: the same facts as the card, shown beside the pointer on a browser
+  const tip = (() => {
+    if (!hover) return null;
+    const fac = isFacilityId(hover.id) ? facilities.find((x) => x.id === hover.id) : undefined;
+    if (fac) { const l = liveOf(fac); return { title: fac.title, lines: l ? [l.text, ...l.extra] : [] }; }
+    const f = byId.get(hover.id);
+    if (!f) return null;
+    const k = flatCard(f, dir, me.flat), t = books ? tones.get(f.id) ?? 'none' : null;
+    return { title: k.title, lines: [k.subtitle, `Residents: ${k.residents.length ? k.residents.join(', ') : 'none listed yet'}`, ...(t ? [`Maintenance: ${TONE_LABEL[t]}`] : []), ...(k.mine ? ['Your flat'] : [])] };
+  })();
+
+  return (
+    <div className={`twin-stage${night ? ' night' : ''}`}>
+      <div className="twin-view">
+        <div ref={host} className="twin-canvas" role="group" aria-label="3D view of the towers" />
+        <h1 className="twin-title">3D view</h1>
+        <div className="twin-tabs" role="tablist" aria-label="Views">
+          {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={`twin-tab${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{label}</button>)}
+        </div>
+        <button type="button" className="twin-mode" aria-pressed={night} onClick={() => setNight((n) => !n)}>{night ? 'Night' : 'Day'}</button>
+        {hover && tip && (
+          <div className="twin-tip" aria-hidden="true" style={{ left: Math.min(hover.x + 16, window.innerWidth - 270), top: Math.min(hover.y + 16, window.innerHeight - 150) }}>
+            <strong>{tip.title}</strong>
+            {tip.lines.map((x) => <span key={x}>{x}</span>)}
+          </div>
+        )}
+        <button type="button" className="twin-insight" aria-expanded={insightOpen} onClick={() => setInsightOpen((o) => !o)}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7" /></svg>
+          <span>Insight</span>
+        </button>
+        {insightOpen && (
+          <section className="twin-panel twin-insight-card" aria-label="Insight">
+            <h2>{insight.title}</h2>
+            <p className="small">{insight.towers} tower{insight.towers === 1 ? '' : 's'} · {insight.flats} flats · up to {insight.floors} floors · {insight.residents} resident{insight.residents === 1 ? '' : 's'} listed</p>
+            {insight.dues && (
+              <div className="chips">
+                <span className="chip ok">{insight.dues.paid} paid</span>
+                <span className="chip warn">{insight.dues.due} due</span>
+                <span className="chip bad">{insight.dues.overdue} overdue</span>
+                <span className="chip">{insight.dues.none} no bills</span>
+              </div>
+            )}
+            <p className="small muted">{selectedFlat ? `Showing ${selectedFlat.block}. Tap another flat to change it.` : 'Tap a flat to see its tower.'}</p>
+          </section>
+        )}
+      </div>
+
+      <div className="twin-left">
+        {shownFac && live && (
+          <section className="twin-panel" aria-label={`Card for ${shownFac.title}`}>
+            <div className="row"><h2>{shownFac.title}</h2><span className={`chip ${live.tone === 'muted' ? '' : live.tone}`}>Live</span></div>
+            <p><strong>{live.text}</strong></p>
+            {live.extra.map((x) => <p key={x} className="small muted">{x}</p>)}
+            {shownFac.kind === 'tank' && isAdmin && <SourceChip s={c} />}
+            <p className="small muted">As of {clock}. {shownFac.kind === 'gate' ? 'Shows only what the gate board reported.' : 'Updates by itself while this screen is open.'}</p>
+            {link && <Link to={link.to} className="btn ghost">{link.label}</Link>}
+            {selected && <button type="button" className="btn ghost" onClick={() => setSelected(null)}>Close card</button>}
+          </section>
+        )}
+
+        {card && shown && (
+          <section className="twin-panel" aria-label={`Card for ${card.title}`}>
+            <div className="row"><h2>{card.title}</h2>{card.mine && <span className="chip ok">Your flat</span>}</div>
+            <p className="muted">{card.subtitle}</p>
+            <p><strong>Residents:</strong> {card.residents.length ? card.residents.join(', ') : 'No resident listed yet'}</p>
+            {tone && <p><strong>Maintenance:</strong> <span className={`chip ${toneChip(tone)}`}>{TONE_LABEL[tone]}</span></p>}
+            {selected && <button type="button" className="btn ghost" onClick={() => setSelected(null)}>Close card</button>}
+          </section>
+        )}
+        <section className="twin-panel" aria-label="About this view">
+          <h2>The society</h2>
+          <p className="small">{layout.towers.length} tower{layout.towers.length === 1 ? '' : 's'} · {layout.flats.length} flats</p>
+          <p className="small muted">A simple model built from the towers and flats the admin entered. It is not a real model of the buildings, and the roads, trees and grey blocks around are only decoration. Drag to turn, scroll or pinch to zoom, tap a flat or a building to open its card, or hover over it with a mouse to see its values.</p>
+          {mineId && <button type="button" className="btn ghost" onClick={() => setSelected(mineId)}>Show my flat</button>}
+          {empty && <p className="small" role="status">No towers or flats yet. The admin adds them in Society, then Manage.</p>}
+          {layout.emptyBlocks.length > 0 && <p className="small muted">Not drawn because they have no flats yet: {layout.emptyBlocks.join(', ')}.</p>}
+          {failed && <p role="alert" className="form-error">{failed}</p>}
+        </section>
+
+        <section className="twin-panel" aria-label="Recent alerts">
+          <h2>Recent alerts</h2>
+          {recent.length === 0 ? <p className="small muted">{notices === null ? 'Loading…' : 'No alerts for you.'}</p> : (
+            <ul className="plain-list twin-alerts">
+              {recent.map((n) => <li key={n.id}><strong className="small">{n.title}</strong><span className="small muted">{n.body}</span></li>)}
+            </ul>
+          )}
+          <Link to="/alerts" className="small">All alerts</Link>
+        </section>
+
+
+      </div>
+
+      <div className="twin-right">
+        <div className="chips twin-key twin-panel" aria-label="Colour key">
+          {books ? (['paid', 'due', 'overdue', 'none'] as DuesTone[]).map((t) => <span key={t} className="chip"><i className="twin-dot" style={{ background: `#${TONE_COLOUR[t].toString(16).padStart(6, '0')}` }} />{TONE_LABEL[t]}</span>) : <span className="chip"><i className="twin-dot" style={{ background: `#${MINE_COLOUR.toString(16)}` }} />Your flat</span>}
+        </div>
+        {books && <p className="twin-note small">Colours show the maintenance dues of each flat. Only the admin and accountant see them.</p>}
+
+        {isAdmin && tab === 'home' && (
+          <section className="twin-panel" aria-labelledby="live-h">
+            <div className="row"><h2 id="live-h">Society-wide live status</h2><SourceChip s={c} /></div>
+            <div className="grid2">
+              <Metric c={c} label="Water tank" pick={(r) => r.tankLevel} digits={0} unit="%" />
+              <Metric c={c} label="Power" pick={(r) => r.power} digits={0} unit="W" />
+              <Metric c={c} label="Flow" pick={(r) => r.flowRate} digits={1} unit="L/min" />
+              <div><span className="muted small">Fire</span><strong className={`val ${fire.tone === 'alarm' ? 'tone-alarm' : fire.tone === 'offline' ? 'tone-offline small-val' : fire.tone === 'none' ? 'tone-none' : ''}`} aria-label={fire.aria}>{fire.label}</strong></div>
+            </div>
+            <p className="muted small">These sensors cover the whole society, not one flat. Only the admin sees them here.</p>
+          </section>
+        )}
+        {isAdmin && tab === 'water' && (
+          <section className="twin-panel" aria-label="Water">
+            <div className="row"><h2>Water tank</h2><SourceChip s={c} /></div>
+            <div className="grid2"><Metric c={c} label="Tank level" pick={(r) => r.tankLevel} digits={0} unit="%" /><Metric c={c} label="Flow" pick={(r) => r.flowRate} digits={1} unit="L/min" /></div>
+            <HistoryChart me={me} field="tankLevel" label="Tank level, last 24 hours" unit="%" />
+          </section>
+        )}
+        {isAdmin && tab === 'power' && (
+          <section className="twin-panel" aria-label="Power">
+            <div className="row"><h2>Power</h2><SourceChip s={c} /></div>
+            <div className="grid2"><Metric c={c} label="Power now" pick={(r) => r.power} digits={0} unit="W" /></div>
+            <HistoryChart me={me} field="power" label="Power, last 24 hours" unit="W" />
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function HistoryChart({ me, field, label, unit }: { me: Profile; field: 'power' | 'tankLevel'; label: string; unit: string }) {
+  const hist = useHistory(me);
+  if (hist === null) return <p className="muted small">Loading…</p>;
+  const day = Date.now() - 24 * 3_600_000;
+  return <LineChart points={lineOf(hist.filter((p) => p.t >= day), field)} label={label} unit={unit} min={field === 'tankLevel' ? 0 : undefined} max={field === 'tankLevel' ? 100 : undefined} />;
+}
