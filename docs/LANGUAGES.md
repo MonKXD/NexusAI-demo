@@ -39,3 +39,9 @@ Each language is one small file in `src/i18n/` (`hi.ts`, `gu.ts`, `mr.ts`). The 
 - Still English on purpose: the fire alarm screen and fire status wording, voice commands, the welcome tour, audit action names, and the longer Alerts-screen fire notes. Safety wording is not machine translated.
 - Bengali, Punjabi, Odia and Urdu still have only the core screens. They come in the next slice (15c-3).
 - All of it is machine written and needs a native speaker to check. Anything missing shows in English, never blank.
+
+## Phase 15c-3 update: Bengali, Punjabi, Odia, Urdu on every screen
+- These four now have the same screen phrases as the other eight (files `src/i18n/east1.ts` to `east3.ts`), plus the long sentences in `long.ts`. All 12 languages now cover every screen.
+- Urdu reads right to left. Only the main screens were looked at in that direction; check the rest on a real phone.
+- Still English on purpose: the fire alarm screen and fire status wording, voice commands, the welcome tour, audit action names, and the longer Alerts-screen fire notes.
+- All of it is machine written and needs a native speaker to check. Anything missing shows in English, never blank.

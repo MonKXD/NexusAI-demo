@@ -101,12 +101,42 @@ describe('Tamil, Telugu, Kannada, Malayalam on the screens (Phase 15c-2)', () =>
   it('translates screen phrases in all four, and falls back to English for the rest', () => {
     expect(translate('ta', 'Complaints')).toBe('புகார்கள்');
     expect(translate('ml', 'Camera {name}', { name: 'Gate' })).toBe('ക്യാമറ Gate');
-    expect(translate('bn', 'Maintenance payments')).toBe('Maintenance payments');
+    expect(translate('bn', 'A phrase nobody translated')).toBe('A phrase nobody translated');
   });
-  it('long sentences: seven translations, technical words and the address kept', () => {
-    for (const r of LONG) { expect(r.length, r[0]).toBe(8); for (const c of r) expect(c.trim()).not.toBe(''); }
+  it('long sentences: eleven translations, technical words and the address kept', () => {
+    for (const r of LONG) { expect(r.length, r[0]).toBe(12); for (const c of r) expect(c.trim()).not.toBe(''); }
     for (const c of LONG[0].slice(1)) { expect(c).toMatch(/Wi-Fi/); expect(c).toMatch(/http:\/\/192\.168\.4\.1\/readings/); expect(c).toMatch(/ESP32/); }
     expect(translate('kn', LONG[2][0])).toBe(LONG[2][6]);
     expect(translate('hi', LONG[2][0])).toBe(LONG[2][1]);
+  });
+});
+
+import { EAST1 } from './east1';
+import { EAST2 } from './east2';
+import { EAST3 } from './east3';
+
+describe('Bengali, Punjabi, Odia, Urdu on the screens (Phase 15c-3)', () => {
+  const east = [...EAST1, ...EAST2, ...EAST3];
+  const names = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+  const screens = [...ROWS1, ...ROWS2, ...ROWS3, ...ROWS4].map((r) => r[0]);
+  it('has four non-empty translations for every row, no duplicates', () => {
+    for (const r of east) { expect(r.length, r[0]).toBe(5); for (const c of r) expect(c.trim(), r[0]).not.toBe(''); }
+    expect(new Set(east.map((r) => r[0])).size).toBe(east.length);
+  });
+  it('keeps every {placeholder}', () => {
+    for (const r of east) for (const c of r.slice(1)) expect(names(c), r[0]).toBe(names(r[0]));
+  });
+  it('covers the same phrases as the south files', () => {
+    expect(east.map((r) => r[0])).toEqual([...SOUTH1, ...SOUTH2, ...SOUTH3].map((r) => r[0]));
+  });
+  it('covers every screen phrase, either here or in the core set', () => {
+    const have = new Set([...east.map((r) => r[0]), ...CORE8.map((r) => r[0])]);
+    expect(screens.filter((p) => !have.has(p))).toEqual([]);
+  });
+  it('translates in all four, long sentences included', () => {
+    expect(translate('bn', 'Camera {name}', { name: 'Gate' })).toContain('Gate');
+    expect(translate('ur', LONG[2][0])).toBe(LONG[2][11]);
+    expect(translate('or', LONG[2][0])).toBe(LONG[2][10]);
+    for (const c of LONG[0].slice(8)) { expect(c).toMatch(/Wi-Fi/); expect(c).toMatch(/http:\/\/192\.168\.4\.1\/readings/); }
   });
 });

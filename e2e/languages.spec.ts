@@ -63,3 +63,15 @@ test('language: Tamil and Malayalam reach the screens, and a long sentence is tr
   await page.getByRole('navigation').getByRole('link', { name: /^മുന്നറിയിപ്പുകൾ/ }).click();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
+
+test('language: Bengali and Urdu reach the screens, Urdu flips right to left', async ({ page }) => {
+  await signInOk(page, 'admin1');
+  await page.getByRole('button', { name: 'Language' }).click();
+  await page.getByRole('radio', { name: 'বাংলা' }).click();
+  await page.goto('/more');
+  await expect(page.getByText('রিডিং ক্লাউডের মাধ্যমে নিজে থেকেই আসে।')).toBeVisible();
+  await page.getByRole('button', { name: /^ভাষা/ }).click();
+  await page.getByRole('radio', { name: 'اردو' }).click();
+  await expect(page.getByText('ریڈنگز کلاؤڈ کے ذریعے خود بخود آتی ہیں۔')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+});
