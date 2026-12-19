@@ -5,8 +5,10 @@ import { useSensors } from '../sensors/SensorProvider';
 import { chooseCurrent, fireView } from '../sensors/types';
 import { formatWhen } from '../data/types';
 import { useMe } from './complaints/shared';
+import { useT } from '../i18n/I18nProvider';
 
 export function AlertsScreen() {
+  const t = useT();
   const sensors = useSensors();
   const fire = fireView(sensors ?? chooseCurrent(null, null, 0));
   const ctx = useNotices();
@@ -18,19 +20,19 @@ export function AlertsScreen() {
 
   return (
     <>
-      <h1>Alerts</h1>
+      <h1>{t('Alerts')}</h1>
       <section className="card" aria-labelledby="fire-h">
-        <div className="row"><h2 id="fire-h">Fire status</h2><SourceChip s={sensors} /></div>
+        <div className="row"><h2 id="fire-h">{t('Fire status')}</h2><SourceChip s={sensors} /></div>
         <strong className={`big tone-${fire.tone}`} aria-label={fire.aria}>{fire.label}</strong>
         <p className="muted small">A status is only shown from a current sensor reading. With no reading it stays "--", never "safe".</p>
-        <button type="button" className="btn ghost" onClick={() => sensors?.startTest()} disabled={!sensors}>Run fire alarm test</button>
+        <button type="button" className="btn ghost" onClick={() => sensors?.startTest()} disabled={!sensors}>{t('Run fire alarm test')}</button>
         <p className="muted small">The test only plays the alarm screen and sound on this device. It is labelled TEST and alerts nobody else.</p>
       </section>
       <section className="card" aria-labelledby="notices-h">
-        <h2 id="notices-h">Notices</h2>
+        <h2 id="notices-h">{t('Notices')}</h2>
         {error && <p role="alert" className="form-error">{error}</p>}
-        {notices === null && <p className="muted">Loading…</p>}
-        {notices?.length === 0 && !error && <p className="muted">No notices yet.</p>}
+        {notices === null && <p className="muted">{t('Loading…')}</p>}
+        {notices?.length === 0 && !error && <p className="muted">{t('No notices yet.')}</p>}
         <ul className="plain-list">
           {notices?.map((n) => {
             const unread = !!me && !n.readBy.includes(me.uid);
@@ -39,7 +41,7 @@ export function AlertsScreen() {
                 <Link to={n.type === 'leakAlert' || n.type === 'waterAlert' || n.type === 'tankSoon' ? '/water' : n.type === 'powerAlert' ? '/electricity' : n.type === 'deviceAlert' ? '/devices' : n.type === 'paymentReminder' ? '/payments' : n.type === 'cameraAlert' || n.type === 'motionAlert' ? '/cameras' : `/complaint/${n.complaintId}`} className="complaint-row" onClick={() => open(n)}>
                   <span className="row">
                     <strong>{n.title}</strong>
-                    {unread && <span className="chip">New</span>}
+                    {unread && <span className="chip">{t('New')}</span>}
                   </span>
                   <span className="muted small">{n.body} · {formatWhen(n.createdAt)}</span>
                 </Link>
@@ -48,7 +50,7 @@ export function AlertsScreen() {
           })}
         </ul>
         {!!notices?.some((n) => me && !n.readBy.includes(me.uid)) && (
-          <button type="button" className="btn ghost" onClick={() => notices.forEach(open)}>Mark all as read</button>
+          <button type="button" className="btn ghost" onClick={() => notices.forEach(open)}>{t('Mark all as read')}</button>
         )}
       </section>
     </>

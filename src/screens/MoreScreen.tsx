@@ -1,4 +1,5 @@
 import { TOUR_EVENT } from '../tour/tour';
+import { useT } from '../i18n/I18nProvider';
 import { useState } from 'react';
 import { ROLES, ROLE_IDS } from '../roles';
 import { useRole } from '../RoleProvider';
@@ -14,6 +15,7 @@ const THEMES: { id: ThemeChoice; label: string }[] = [
 ];
 
 export function MoreScreen() {
+  const t = useT();
   const { choice, setChoice } = useTheme();
   const { role, setRoleId } = useRole();
   const auth = useAuthOptional();
@@ -22,40 +24,40 @@ export function MoreScreen() {
   const me = auth?.state.phase === 'in' ? auth.state.profile : null;
   return (
     <>
-      <h1>More</h1>
+      <h1>{t('More')}</h1>
       <section className="card" aria-labelledby="theme-h">
-        <h2 id="theme-h">Appearance</h2>
-        <div className="seg" role="radiogroup" aria-label="Theme">
-          {THEMES.map((t) => (
+        <h2 id="theme-h">{t('Appearance')}</h2>
+        <div className="seg" role="radiogroup" aria-label={t('Theme')}>
+          {THEMES.map((th) => (
             <button
-              key={t.id}
+              key={th.id}
               type="button"
               role="radio"
-              aria-checked={choice === t.id}
-              className={choice === t.id ? 'on' : ''}
-              onClick={() => setChoice(t.id)}
+              aria-checked={choice === th.id}
+              className={choice === th.id ? 'on' : ''}
+              onClick={() => setChoice(th.id)}
             >
-              {t.label}
+              {t(th.label)}
             </button>
           ))}
         </div>
       </section>
       {sensors && (
         <section className="card" aria-labelledby="sens-h">
-          <h2 id="sens-h">Sensor connection</h2>
+          <h2 id="sens-h">{t('Sensor connection')}</h2>
           <p className="muted small">Readings arrive through the cloud automatically. To also read the ESP32 directly over Wi-Fi (works without internet, on the Android and Windows apps), enter its address, for example http://192.168.4.1/readings. Leave empty for cloud only.</p>
-          <label className="field"><span>Local Wi-Fi address (optional)</span>
+          <label className="field"><span>{t('Local Wi-Fi address (optional)')}</span>
             <input value={addr} onChange={(e) => setAddr(e.target.value)} inputMode="url" placeholder="http://192.168.4.1/readings" /></label>
-          <button type="button" className="btn" onClick={() => sensors.setAddress(addr)}>Save address</button>
+          <button type="button" className="btn" onClick={() => sensors.setAddress(addr)}>{t('Save address')}</button>
         </section>
       )}
       {me && auth && (
         <section className="card" aria-labelledby="acct-h">
-          <h2 id="acct-h">Account</h2>
+          <h2 id="acct-h">{t('Account')}</h2>
           <p>{me.name} · {ROLE_LABEL[me.role]}</p>
           <p className="muted">{me.email}</p>
-          <button type="button" className="btn ghost" onClick={() => window.dispatchEvent(new Event(TOUR_EVENT))}>Show the welcome tour again</button>
-          <button type="button" className="btn ghost" onClick={auth.signOut}>Sign out</button>
+          <button type="button" className="btn ghost" onClick={() => window.dispatchEvent(new Event(TOUR_EVENT))}>{t('Show the welcome tour again')}</button>
+          <button type="button" className="btn ghost" onClick={auth.signOut}>{t('Sign out')}</button>
         </section>
       )}
       {!me && (

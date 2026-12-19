@@ -304,3 +304,10 @@ body { padding-top: env(safe-area-inset-top, 0px); }
 .tour { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(15, 25, 35, 0.5); }
 .tour-card { max-width: 440px; width: 100%; max-height: 86vh; overflow: auto; padding: 20px; border-radius: 16px; background: var(--surface, #fff); color: var(--ink, #14202b); box-shadow: 0 20px 60px rgba(10, 20, 30, 0.35); display: grid; gap: 12px; }
 .tour-card ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.45; }
+
+/* language globe */
+.globe { position: fixed; top: 8px; right: 12px; z-index: 45; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.globe-btn { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--accent); cursor: pointer; }
+.globe-menu { display: grid; min-width: 150px; padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 10px 30px rgba(20, 32, 43, 0.18); }
+.globe-menu button { text-align: start; padding: 9px 12px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.globe-menu button.on { background: var(--accent); color: #fff; font-weight: 600; }

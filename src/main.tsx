@@ -5,13 +5,16 @@ import './theme/tokens.css';
 import './index.css';
 import { AuthGate } from './auth/AuthGate';
 import { ThemeProvider } from './theme/ThemeProvider';
+import { I18nProvider } from './i18n/I18nProvider';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
-      <BrowserRouter>
-        <AuthGate />
-      </BrowserRouter>
+      <I18nProvider>
+        <BrowserRouter>
+          <AuthGate />
+        </BrowserRouter>
+      </I18nProvider>
     </ThemeProvider>
   </StrictMode>,
 );

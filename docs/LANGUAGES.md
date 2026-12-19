@@ -1,0 +1,20 @@
+# Languages (Phase 15a)
+
+## What works now
+English, Hindi (हिन्दी), Gujarati (ગુજરાતી) and Marathi (मराठी), on: the menu names and role names, the sign-in page, the More screen and the Alerts screen headings.
+Tap the globe button in the top corner of any screen (also on sign-in). It is remembered on that device.
+
+## What is still English
+- Every other screen (Home cards, complaints, payments, water, gates, 3D view, and so on). They are done in Phase 15b.
+- **The fire status words and the fire alarm screen stay in English** until a native speaker has checked a safety translation. A wrong word here could mislead people in an emergency.
+- Words like Wi-Fi, UPI and ESP32 stay in English by design.
+- The other 8 languages (Tamil, Telugu, Kannada, Malayalam, Bengali, Punjabi, Odia, Urdu) come in Phase 15c. Urdu needs a right-to-left layout, which is ready in the code (each language says its direction).
+
+## Honest limits
+- **All translations are machine-written drafts.** The language list shows "(draft)". Ask a native speaker in your society to read them before real use, then mark that language as reviewed.
+- Anything missing falls back to English, so no screen is ever blank.
+- Names and notices written by people (complaints, notices) are not translated.
+- Not tried on real phones or with real screen readers. Long Indian-script words may wrap differently on small phones.
+
+## Adding or fixing a word (for a helper)
+Each language is one small file in `src/i18n/` (`hi.ts`, `gu.ts`, `mr.ts`). The left side is the exact English text, the right side is the translation. A unit test checks that all languages have the same phrases.

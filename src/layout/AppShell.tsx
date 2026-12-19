@@ -8,23 +8,27 @@ import { AlertWatcher } from '../utilities/AlertWatcher';
 import { useNotices } from '../data/NoticesProvider';
 import { VoiceButton } from '../voice/VoiceButton';
 import { Tour } from '../tour/Tour';
+import { useT } from '../i18n/I18nProvider';
+import { LanguageGlobe } from '../i18n/LanguageGlobe';
 
 // Phone: bottom bar. Laptop (>= 860 px): side menu. Same five tabs per role.
 export function AppShell() {
   const { role } = useRole();
+  const t = useT();
   const unread = useNotices()?.unread ?? 0;
   return (
     <div className="shell">
       <Lattice />
       <FireAlarm />
+      <LanguageGlobe />
       <AlertWatcher />
-      <nav className="nav" aria-label={`${role.label} navigation`}>
+      <nav className="nav" aria-label={`${t(role.label)} ${t('navigation')}`}>
         <div className="nav-logo" aria-hidden="true">Nexus</div>
-        {role.tabs.map((t) => (
-          <NavLink key={t.path} to={`/${t.path}`} className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
-            <Icon name={t.icon} />
-            <span>{t.label}</span>
-            {t.path === 'alerts' && unread > 0 && <span className="badge" role="status" aria-label={`${unread} unread`}>{unread > 9 ? '9+' : unread}</span>}
+        {role.tabs.map((tab) => (
+          <NavLink key={tab.path} to={`/${tab.path}`} className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
+            <Icon name={tab.icon} />
+            <span>{t(tab.label)}</span>
+            {tab.path === 'alerts' && unread > 0 && <span className="badge" role="status" aria-label={`${unread} unread`}>{unread > 9 ? '9+' : unread}</span>}
           </NavLink>
         ))}
       </nav>
