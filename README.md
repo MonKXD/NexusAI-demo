@@ -25,6 +25,7 @@ Then answer its multiple-choice questions.
 | PROMPTS.md | One prompt per phase |
 | docs/SENSORS.md | Format for live sensor data |
 | docs/OWNER-GUIDE.md | Plain-words guide: set-up, roles, what is real and what is demo |
+| docs/IOS.md | iPhone/iPad app: free-route Mac steps and limits (never built yet) |
 | docs/RELEASE.md | First-release checklist and known limits |
 | tools/mock-esp32.mjs | Fake sensor board for testing without hardware |
 

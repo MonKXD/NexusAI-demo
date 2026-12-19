@@ -12,6 +12,7 @@
     "e2e": "playwright test",
     "test:rules": "firebase emulators:exec --only firestore --project demo-nexus-rules \"vitest run -c vitest.rules.config.ts\"",
     "android:sync": "npm run build && cap sync android",
+    "ios:sync": "npm run build && cap sync ios",
     "desktop:dev": "npm run build && electron .",
     "desktop:pack": "npm run build && electron-builder --win --publish never",
     "test:desktop": "npm run build && xvfb-run -a playwright test -c playwright.desktop.config.ts"
@@ -19,6 +20,7 @@
   "dependencies": {
     "@capacitor/android": "^9.1.1",
     "@capacitor/core": "^9.1.1",
+    "@capacitor/ios": "^9.2.0",
     "firebase": "^12.19.0",
     "jspdf": "^4.2.1",
     "jsqr": "^1.4.0",
