@@ -66,7 +66,7 @@ test.describe('local Wi-Fi path (pretend ESP32)', () => {
     await expect(page.getByText('Sensor offline').first()).toBeVisible();
     await page.getByRole('link', { name: 'Sensors', exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Sensor offline' })).toBeVisible();
-    await expect(page.getByRole('meter')).not.toHaveAttribute('aria-valuenow', /.*/);
+    await expect(page.getByRole('meter')).toHaveCount(0); // no reading: not a meter with a value
     // Back online: live again.
     await setMode(info, 'normal');
     await expect(page.getByLabel(/^Power: \d+ W$/)).toBeVisible({ timeout: 20_000 });

@@ -40,9 +40,10 @@ describe('languages', () => {
 import { ROWS1 } from './rows1';
 import { ROWS2 } from './rows2';
 import { ROWS3 } from './rows3';
+import { ROWS4 } from './rows4';
 
 describe('screen phrase rows', () => {
-  const rows = [...ROWS1, ...ROWS2, ...ROWS3];
+  const rows = [...ROWS1, ...ROWS2, ...ROWS3, ...ROWS4];
   const names = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
   it('has no duplicate or empty phrases', () => {
     expect(new Set(rows.map((r) => r[0])).size).toBe(rows.length);

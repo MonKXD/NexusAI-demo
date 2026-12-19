@@ -27,6 +27,7 @@ Then answer its multiple-choice questions.
 | docs/OWNER-GUIDE.md | Plain-words guide: set-up, roles, what is real and what is demo |
 | docs/IOS.md | iPhone/iPad app: free-route Mac steps and limits (never built yet) |
 | docs/RELEASE.md | First-release checklist and known limits |
+| docs/ACCESSIBILITY.md | Text size, keyboard, screen reader, colour: what works and what is untested |
 | docs/LANGUAGES.md | Languages: what is translated, what is still English, drafts |
 | docs/MAC.md | Mac app: get the .dmg, the Open Anyway steps, limits |
 | docs/FIRE-BACKUP.md | Why Nexus AI is not a certified fire alarm, and what must back it up |

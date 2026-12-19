@@ -1,6 +1,8 @@
 import { TOUR_EVENT } from '../tour/tour';
 import { useT } from '../i18n/I18nProvider';
 import { useState } from 'react';
+import { TEXT_SIZES } from '../theme/textSize';
+import { useTextSize } from '../theme/useTextSize';
 import { ROLES, ROLE_IDS } from '../roles';
 import { useRole } from '../RoleProvider';
 import { useAuthOptional } from '../auth/AuthProvider';
@@ -20,6 +22,7 @@ export function MoreScreen() {
   const { role, setRoleId } = useRole();
   const auth = useAuthOptional();
   const sensors = useSensors();
+  const [size, setSize] = useTextSize();
   const [addr, setAddr] = useState(sensors?.address ?? '');
   const me = auth?.state.phase === 'in' ? auth.state.profile : null;
   return (
@@ -38,6 +41,14 @@ export function MoreScreen() {
               onClick={() => setChoice(th.id)}
             >
               {t(th.label)}
+            </button>
+          ))}
+        </div>
+        <div className="seg" role="radiogroup" aria-label={t('Text size')}>
+          {TEXT_SIZES.map((s) => (
+            <button key={s.id} type="button" role="radio" aria-checked={size === s.id} className={size === s.id ? 'on' : ''}
+              onClick={() => setSize(s.id)}>
+              {t(s.label)}
             </button>
           ))}
         </div>

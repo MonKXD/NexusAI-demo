@@ -7,8 +7,9 @@ import { CORE8 } from './core8';
 import { ROWS1 } from './rows1';
 import { ROWS2 } from './rows2';
 import { ROWS3 } from './rows3';
+import { ROWS4 } from './rows4';
 
-const ROWS = [...ROWS1, ...ROWS2, ...ROWS3];
+const ROWS = [...ROWS1, ...ROWS2, ...ROWS3, ...ROWS4];
 const withRows = (base: Record<string, string>, col: 1 | 2 | 3) => ({ ...Object.fromEntries(ROWS.map((r) => [r[0], r[col]])), ...base });
 const core = (col: number): Record<string, string> => Object.fromEntries(CORE8.map((r) => [r[0], r[col]]));
 export const DICTS: Record<LangCode, Record<string, string>> = {

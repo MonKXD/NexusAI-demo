@@ -125,9 +125,12 @@ test.describe('3D view (Phase 11c)', () => {
     const id = await tap(a.page, FLATS);
     await expect(a.page.getByRole('region', { name: `Card for Flat ${id === 'a201' ? 'A-201' : 'A-101'}` }).getByText('Maintenance:')).toBeVisible();
     // hovering another place with a mouse shows its values beside the pointer, without opening a card
-    const other = await spot(a.page, FLATS.filter((x) => x !== id));
-    await a.page.mouse.move(other.x, other.y);
-    await expect(a.page.locator('.twin-tip')).toContainText(/Residents:/);
+    // (the camera may still be moving after the tap, so the point is found again on every try)
+    await expect(async () => {
+      const other = await spot(a.page, FLATS.filter((x) => x !== id));
+      await a.page.mouse.move(other.x, other.y);
+      await expect(a.page.locator('.twin-tip')).toContainText(/Residents:/, { timeout: 1500 });
+    }).toPass({ timeout: 15_000 });
     await expect(a.page.locator('.twin-tip')).toContainText(/Maintenance:/);
     await a.ctx.close();
   });

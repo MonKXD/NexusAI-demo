@@ -53,3 +53,8 @@ export function useTheme(): ThemeCtx {
   if (!v) throw new Error('useTheme must be used inside ThemeProvider');
   return v;
 }
+
+/** Null outside the provider (small unit tests of single screens). */
+export function useThemeOptional(): ThemeCtx | null {
+  return useContext(Ctx);
+}

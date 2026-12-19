@@ -319,3 +319,26 @@ body { padding-top: env(safe-area-inset-top, 0px); }
   [dir='rtl'] .main { margin-left: auto; margin-right: 88px; }
 }
 [dir='rtl'] .twin-stage { direction: ltr; }
+
+/* Phase 16: accessibility */
+html[data-text='large'] body { zoom: 1.15; }
+html[data-text='xlarge'] body { zoom: 1.3; }
+.skip { position: fixed; top: 8px; left: 8px; z-index: 200; padding: 10px 14px; border-radius: 8px; background: var(--ink); color: var(--surface); transform: translateY(-200%); }
+.skip:focus { transform: none; }
+.main:focus { outline: none; }
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* colour is never the only signal: status chips carry a mark, and dots carry a shape */
+.chip.ok::before { content: '\2713\00a0' / ''; }
+.chip.warn::before { content: '\25B2\00a0' / ''; }
+.chip.bad::before { content: '\2715\00a0' / ''; }
+.dot.busy { border-radius: 2px; transform: rotate(45deg); }
+.dot.full { border-radius: 0; }
+.tone-ok::before { content: '\2713\00a0' / ''; }
+.tone-alarm::before, .tone-offline::before { content: '\2715\00a0' / ''; }
+
+.appear { position: fixed; top: 8px; right: 56px; z-index: 45; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.appear .aa { font-family: var(--font-display); font-weight: 700; font-size: 14px; }
+.appear-menu { min-width: 190px; gap: 2px; }
+.appear-menu > div { display: grid; margin-bottom: 6px; }
+.appear-menu .small { padding: 4px 12px; color: var(--muted); }
+[dir='rtl'] .appear { right: auto; left: 56px; align-items: flex-start; }

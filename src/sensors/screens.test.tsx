@@ -88,7 +88,8 @@ describe('sensors screen', () => {
     inRouter(<SensorsScreen title="Sensors" />);
     expect(screen.getByRole('status')).toHaveTextContent(/sensor offline/i);
     expect(screen.queryByText(/560|231|72/)).not.toBeInTheDocument();
-    expect(screen.getByRole('meter')).not.toHaveAttribute('aria-valuenow');
+    expect(screen.queryByRole('meter')).not.toBeInTheDocument(); // no reading: a plain picture, not a meter with a value
+    expect(screen.getByRole('img', { name: 'Water tank level' })).not.toHaveAttribute('aria-valuenow');
   });
   it('no data yet explains how to start and shows "--"', () => {
     ctx = make(null, 0);

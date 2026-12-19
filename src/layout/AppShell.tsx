@@ -10,6 +10,7 @@ import { VoiceButton } from '../voice/VoiceButton';
 import { Tour } from '../tour/Tour';
 import { useT } from '../i18n/I18nProvider';
 import { LanguageGlobe } from '../i18n/LanguageGlobe';
+import { AppearanceButton } from '../theme/AppearanceButton';
 
 // Phone: bottom bar. Laptop (>= 860 px): side menu. Same five tabs per role.
 export function AppShell() {
@@ -18,9 +19,11 @@ export function AppShell() {
   const unread = useNotices()?.unread ?? 0;
   return (
     <div className="shell">
+      <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>{t('Skip to content')}</a>
       <Lattice />
       <FireAlarm />
       <LanguageGlobe />
+      <AppearanceButton />
       <AlertWatcher />
       <nav className="nav" aria-label={`${t(role.label)} ${t('navigation')}`}>
         <div className="nav-logo" aria-hidden="true">Nexus</div>
@@ -32,7 +35,7 @@ export function AppShell() {
           </NavLink>
         ))}
       </nav>
-      <main className="main">
+      <main className="main" id="main" tabIndex={-1}>
         <OfflineBanner />
         <VoiceButton />
         <Tour />

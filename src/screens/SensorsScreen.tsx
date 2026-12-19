@@ -61,12 +61,13 @@ export function SensorsScreen({ title }: { title: string }) {
         <strong className="big" aria-label={tank.aria}>{tank.text}</strong>
         <div
           className="meter"
-          role="meter"
+          role={c.state === 'live' && level !== null ? 'meter' : 'img'} // with no reading it is a plain picture, never a meter with a made-up value
           aria-label={tr('Water tank level')}
-          aria-valuemin={0}
-          aria-valuemax={100}
+          aria-valuemin={c.state === 'live' && level !== null ? 0 : undefined}
+          aria-valuemax={c.state === 'live' && level !== null ? 100 : undefined}
           aria-valuenow={c.state === 'live' && level !== null ? level : undefined}
-          aria-valuetext={tank.text}
+          aria-valuetext={c.state === 'live' && level !== null ? tank.text : undefined}
+          aria-description={c.state === 'live' && level !== null ? undefined : tank.text}
         >
           <div className="meter-fill" style={{ width: c.state === 'live' && level !== null ? `${Math.min(100, Math.max(0, level))}%` : '0%' }} />
         </div>
