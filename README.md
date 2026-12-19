@@ -27,6 +27,8 @@ Then answer its multiple-choice questions.
 | docs/OWNER-GUIDE.md | Plain-words guide: set-up, roles, what is real and what is demo |
 | docs/IOS.md | iPhone/iPad app: free-route Mac steps and limits (never built yet) |
 | docs/RELEASE.md | First-release checklist and known limits |
+| docs/FIRE-BACKUP.md | Why Nexus AI is not a certified fire alarm, and what must back it up |
+| docs/BACKUP.md | Simple, free data backup steps |
 | tools/mock-esp32.mjs | Fake sensor board for testing without hardware |
 
 ## Test without hardware

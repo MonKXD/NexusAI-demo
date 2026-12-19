@@ -1,3 +1,4 @@
+import { AuditScreen } from './screens/audit/AuditScreen';
 import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './layout/AppShell';
@@ -83,6 +84,7 @@ export function App() {
         {browse && <Route path="/parking" element={<ParkingScreen />} />}
         {browse && (role.id === 'resident' || role.id === 'admin') && <Route path="/payments" element={<PaymentsScreen />} />}
         {browse && (role.id === 'admin' || role.id === 'accountant') && <Route path="/analytics" element={<AnalyticsScreen />} />}
+        {browse && role.id === 'admin' && <Route path="/audit" element={<AuditScreen />} />}
         {browse && role.id === 'admin' && <Route path="/reminders" element={<RemindersScreen />} />}
         {browse && <Route path="/water" element={<WaterScreen />} />}
         {browse && <Route path="/electricity" element={<ElectricityScreen />} />}

@@ -1,6 +1,7 @@
 import { collection, deleteField, doc, onSnapshot, query, serverTimestamp, where, writeBatch, type DocumentData, type Timestamp } from 'firebase/firestore';
 import type { Profile } from '../auth/types';
 import { commitOfflineSafe } from '../data/service';
+import { addAudit } from '../audit/service';
 import { getFirebase } from '../firebase/config';
 import type { Invoice, NewBill, PaymentSettings } from './types';
 
@@ -52,6 +53,7 @@ export async function createBills(me: Profile, bills: NewBill[]) {
   for (let i = 0; i < bills.length; i += 400) {
     const batch = writeBatch(db);
     for (const b of bills.slice(i, i + 400)) batch.set(b.id ? invoiceDoc(me.societyId, b.id) : doc(col(me.societyId)), billData(me, b));
+    addAudit(batch, me, 'create-bills', `${Math.min(400, bills.length - i)} bill${bills.length - i === 1 ? '' : 's'}: ${bills[i].title || bills[i].kind} ${bills[i].period}, ₹${bills[i].amount} each${bills.length === 1 ? ` (flat ${bills[0].flat})` : ''}`);
     await commitOfflineSafe(batch, 'The bills could not be saved');
   }
 }
@@ -67,6 +69,7 @@ export async function submitReference(me: Profile, inv: Invoice, reference: stri
 export async function markPaid(me: Profile, inv: Invoice) {
   const batch = writeBatch(getFirebase().db);
   batch.update(invoiceDoc(me.societyId, inv.id), { status: 'paid', paidAt: serverTimestamp(), paidBy: me.uid });
+  addAudit(batch, me, 'mark-paid', `Flat ${inv.flat}, ${inv.title}, ₹${inv.amount}`);
   await commitOfflineSafe(batch, 'The payment could not be recorded');
 }
 
@@ -74,6 +77,7 @@ export async function markPaid(me: Profile, inv: Invoice) {
 export async function markUnpaid(me: Profile, inv: Invoice) {
   const batch = writeBatch(getFirebase().db);
   batch.update(invoiceDoc(me.societyId, inv.id), { status: 'due', paidAt: deleteField(), paidBy: deleteField() });
+  addAudit(batch, me, 'mark-unpaid', `Flat ${inv.flat}, ${inv.title}, ₹${inv.amount}`);
   await commitOfflineSafe(batch, 'The change could not be saved');
 }
 
@@ -81,6 +85,7 @@ export async function markUnpaid(me: Profile, inv: Invoice) {
 export async function removeInvoice(me: Profile, inv: Invoice) {
   const batch = writeBatch(getFirebase().db);
   batch.delete(invoiceDoc(me.societyId, inv.id));
+  addAudit(batch, me, 'remove-bill', `Flat ${inv.flat}, ${inv.title}, ₹${inv.amount}`);
   await commitOfflineSafe(batch, 'The bill could not be removed');
 }
 

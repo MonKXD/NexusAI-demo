@@ -232,6 +232,20 @@ describe('audit log', () => {
     await assertFails(addDoc(collection(ctx('admin1'), 'auditLog'), entry('super')));
     await assertFails(addDoc(collection(ctx('admin1'), 'auditLog'), entry('admin1', 's2')));
   });
+  it('the accountant may record bookkeeping actions only, with a short detail and nothing extra', async () => {
+    const row = (action: string, extra: Record<string, unknown> = {}) => ({ actor: 'accountant1', societyId: 's1', action, detail: 'Flat A-1, rent, ₹100', at: serverTimestamp(), ...extra });
+    for (const a of ['mark-paid', 'mark-unpaid', 'remove-bill', 'create-bills']) await assertSucceeds(addDoc(collection(ctx('accountant1'), 'auditLog'), row(a)));
+    await assertFails(addDoc(collection(ctx('accountant1'), 'auditLog'), row('limits-power')));
+    await assertFails(addDoc(collection(ctx('accountant1'), 'auditLog'), row('approve')));
+    await assertFails(addDoc(collection(ctx('accountant1'), 'auditLog'), row('mark-paid', { societyId: 's2' })));
+    await assertFails(addDoc(collection(ctx('accountant1'), 'auditLog'), row('mark-paid', { detail: 'x'.repeat(201) })));
+    await assertFails(addDoc(collection(ctx('accountant1'), 'auditLog'), row('mark-paid', { extra: 1 })));
+    await assertFails(addDoc(collection(ctx('resident1'), 'auditLog'), { ...row('mark-paid'), actor: 'resident1' }));
+  });
+  it('an admin may record limits and bill actions with a detail', async () => {
+    await assertSucceeds(addDoc(collection(ctx('admin1'), 'auditLog'), { actor: 'admin1', societyId: 's1', action: 'limits-power', detail: 'Power limit set to 5000 W', at: serverTimestamp() }));
+    await assertFails(addDoc(collection(ctx('admin1'), 'auditLog'), { actor: 'admin1', societyId: 's1', detail: 'no action', at: serverTimestamp() }));
+  });
   it('cannot be edited or deleted, even by the super admin', async () => {
     let id = '';
     await env.withSecurityRulesDisabled(async (c) => { const r = await addDoc(collection(c.firestore(), 'auditLog'), { ...entry('admin1'), at: new Date() }); id = r.id; });

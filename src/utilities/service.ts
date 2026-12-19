@@ -1,5 +1,6 @@
 import { collection, deleteField, doc, onSnapshot, orderBy, query, serverTimestamp, Timestamp, where, writeBatch, limit, type DocumentData } from 'firebase/firestore';
 import type { Profile } from '../auth/types';
+import { addAudit } from '../audit/service';
 import { commitOfflineSafe } from '../data/service';
 import { getFirebase } from '../firebase/config';
 import { CLOUD_STALE_MS } from '../sensors/types';
@@ -33,6 +34,8 @@ export async function saveLimits(me: Profile, limits: Limits, keys: readonly Doc
   for (const k of keys) patch[k] = stored[k] ?? deleteField();
   const batch = writeBatch(getFirebase().db);
   batch.set(doc(getFirebase().db, 'societies', me.societyId, 'settings', 'limits'), patch, { merge: true });
+  const power = keys.includes('powerLimitW');
+  addAudit(batch, me, power ? 'limits-power' : 'limits-water', power ? (limits.powerLimitW === null ? 'Power limit removed' : `Power limit set to ${limits.powerLimitW} W`) : 'Tank, drop, night-flow or quiet-hours levels saved');
   await commitOfflineSafe(batch, 'The settings could not be saved');
 }
 

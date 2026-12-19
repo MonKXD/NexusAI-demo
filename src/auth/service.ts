@@ -145,6 +145,7 @@ export async function decide(me: Profile, target: Profile, outcome: 'active' | '
     action: outcome === 'active' ? 'approve' : 'reject',
     targetUid: target.uid,
     role,
+    detail: `${target.name || target.email}${target.flat ? `, flat ${target.flat}` : ''} as ${role}`.slice(0, 200),
     at: serverTimestamp(),
   });
   await batch.commit();

@@ -68,3 +68,8 @@ New accounts always wait for admin approval. This table is a summary; the menu i
 - Blank page or sign-in error after Firebase set-up: check the four values in `.env.local` (no spaces) and that `VITE_USE_EMULATOR=false`.
 - "Missing or insufficient permissions": the security rules from `firestore.rules` were not published, or the account is not approved or has the wrong role.
 - Sensor shows "Sensor offline": the board is off, out of Wi-Fi range, or the address in More is wrong.
+
+## Extra screens
+- **Audit** (admin only, under Home): who approved people, changed limits or marked bills. It is a record kept by the app, not a lock-proof log.
+- **Welcome tour**: each person sees a short card once. More has a button to show it again.
+- Read docs/FIRE-BACKUP.md and docs/BACKUP.md before real use.

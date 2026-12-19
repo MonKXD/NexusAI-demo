@@ -1,3 +1,4 @@
+import { TOUR_EVENT } from '../tour/tour';
 import { useState } from 'react';
 import { ROLES, ROLE_IDS } from '../roles';
 import { useRole } from '../RoleProvider';
@@ -53,6 +54,7 @@ export function MoreScreen() {
           <h2 id="acct-h">Account</h2>
           <p>{me.name} · {ROLE_LABEL[me.role]}</p>
           <p className="muted">{me.email}</p>
+          <button type="button" className="btn ghost" onClick={() => window.dispatchEvent(new Event(TOUR_EVENT))}>Show the welcome tour again</button>
           <button type="button" className="btn ghost" onClick={auth.signOut}>Sign out</button>
         </section>
       )}

@@ -7,6 +7,7 @@ import { useRole } from '../RoleProvider';
 import { AlertWatcher } from '../utilities/AlertWatcher';
 import { useNotices } from '../data/NoticesProvider';
 import { VoiceButton } from '../voice/VoiceButton';
+import { Tour } from '../tour/Tour';
 
 // Phone: bottom bar. Laptop (>= 860 px): side menu. Same five tabs per role.
 export function AppShell() {
@@ -30,6 +31,7 @@ export function AppShell() {
       <main className="main">
         <OfflineBanner />
         <VoiceButton />
+        <Tour />
         <Outlet />
       </main>
     </div>
