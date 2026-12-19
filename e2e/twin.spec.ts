@@ -175,3 +175,30 @@ test.describe('3D view (Phase 11c)', () => {
     await s.ctx.close();
   });
 });
+
+test.describe('3D life (Phase 18)', () => {
+  async function life(browser: Browser, reduce: boolean) {
+    const ctx = await browser.newContext({ viewport: { width: 900, height: 900 }, reducedMotion: reduce ? 'reduce' : 'no-preference' });
+    await ctx.addInitScript(() => { localStorage.setItem('nexus.twin.motion.test', '1'); localStorage.setItem('nexus.twin.light', '0'); });
+    const page = await ctx.newPage();
+    await signInOk(page, 'resident');
+    await open(page);
+    await expect(page.locator('.twin-canvas[data-ready="true"]')).toBeVisible();
+    return { ctx, page };
+  }
+  const note = 'Moving cars, people, birds and water are demo decoration. They show nothing real.';
+
+  test('moving scene is labelled demo, and turns off in Light mode', async ({ browser }) => {
+    const r = await life(browser, false);
+    await expect(r.page.getByRole('note').filter({ hasText: note })).toBeVisible();
+    await r.page.getByRole('button', { name: /Full detail/ }).click();
+    await expect(r.page.getByRole('note').filter({ hasText: note })).toHaveCount(0);
+    await r.ctx.close();
+  });
+
+  test('nothing moves when the device asks for reduced motion', async ({ browser }) => {
+    const r = await life(browser, true);
+    await expect(r.page.getByRole('note').filter({ hasText: note })).toHaveCount(0);
+    await r.ctx.close();
+  });
+});

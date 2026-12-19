@@ -5,6 +5,8 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { buildLife, type Life } from './life';
+import { motionAllowed } from './motion';
 import { buildFacility } from './facilityMeshes';
 import { isFacilityId, type TwinFacility } from './facilities';
 import { CELL_H, CELL_W, MINE_COLOUR, NEUTRAL_COLOUR, TOWER_DEPTH, type TwinFlat, type TwinLayout } from './layout';
@@ -14,6 +16,8 @@ export interface SceneEvents {
   insets?: () => { left: number; right: number };
   /** Slide the camera in when the society first appears. Off for tests and for people who prefer less motion. */
   intro?: boolean;
+  /** Cars, people, birds and water move. Off in tests unless asked for, in Light mode, and when the device asks for less motion. */
+  motion?: boolean;
   onHover: (id: string | null, x: number, y: number) => void;
   onSelect: (id: string | null) => void;
 }
@@ -102,6 +106,12 @@ export class TwinScene {
   private facGroup = new Group();
   private facOwned: { dispose(): void }[] = [];
   private light = false;
+  private life: Life | null = null;
+  private clock = 0;
+  private moving = false;
+  private lastFrame = 0;
+  private anim = 0;
+  private reduced = false;
   private colourMap: Map<string, number> | null = null;
   private cw = 0; // width of the towers' layout, for the compound wall
   private facLabels: { el: HTMLElement; at: Vector3 }[] = [];
@@ -147,10 +157,15 @@ export class TwinScene {
     el.addEventListener('pointerleave', this.leave);
     el.addEventListener('pointerdown', this.pdown);
     el.addEventListener('pointerup', this.pup);
+    const rm = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    this.reduced = !!rm?.matches;
+    rm?.addEventListener?.('change', this.onReduce);
     this.obs = new ResizeObserver(() => this.resize());
     this.obs.observe(host);
     this.resize();
   }
+
+  private onReduce = (e: MediaQueryListEvent) => { this.reduced = e.matches; this.syncMotion(); };
 
   private resize() {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
@@ -195,6 +210,7 @@ export class TwinScene {
   /** Day or night. Night darkens the sky, lights the windows and the street lamps. */
   setNight(on: boolean) {
     this.night = on;
+    this.life?.setNight(on);
     const k = on ? NIGHT : DAY;
     this.sky.dispose();
     this.sky = skyTexture(k.top, k.horizon);
@@ -220,13 +236,34 @@ export class TwinScene {
     this.hemi.intensity = (this.night ? NIGHT : DAY).hemi + (on ? 0.35 : 0);
     this.scene.traverse((o) => { const m = (o as Mesh).material; if (Array.isArray(m)) m.forEach((x) => { x.needsUpdate = true; }); else if (m) m.needsUpdate = true; });
     this.resize();
+    this.syncMotion();
     this.draw();
   }
   get isLight() { return this.light; }
+  get isMoving() { return this.moving; }
+
+  private syncMotion() {
+    const want = !!this.ev.motion && motionAllowed(this.light, this.reduced) && !!this.life;
+    if (want === this.moving) return;
+    this.moving = want;
+    cancelAnimationFrame(this.anim);
+    if (want) { this.lastFrame = 0; this.anim = requestAnimationFrame(this.frame); }
+  }
+
+  private frame = (now: number) => {
+    if (!this.moving) return;
+    this.anim = requestAnimationFrame(this.frame);
+    if (now - this.lastFrame < 33) return; // about 30 pictures a second is plenty and easy on phones
+    const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0;
+    this.lastFrame = now; this.clock += dt;
+    this.life?.tick(this.clock, dt);
+    this.renderer.render(this.scene, this.camera); this.placeLabels();
+  };
 
   private clearWorld() {
     for (const lab of this.labels) lab.el.remove();
     this.labels = [];
+    this.life = null;
     for (const c of [...this.world.children]) {
       this.world.remove(c);
       (c as Mesh).geometry?.dispose();
@@ -295,6 +332,7 @@ export class TwinScene {
       this.scene.add(mesh);
       this.slabs = mesh;
       this.buildSurroundings(l);
+      this.syncMotion();
       if (this.colourMap) this.setColours(this.colourMap);
     }
 
@@ -385,19 +423,6 @@ export class TwinScene {
     }
     poles.castShadow = true; this.world.add(poles, heads);
 
-    // a few cars on the road, same every time
-    const carBody = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.35 }), 16);
-    const carTop = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ color: 0x28303b, roughness: 0.3, metalness: 0.2 }), 16);
-    this.owned.push(carBody.material as Material, carTop.material as Material);
-    const carCols = [0xf1f1ee, 0x2e3138, 0x8c2f2a, 0x3d5a80, 0xb7bcc2, 0x2f5d4a].map((c) => new Color(c));
-    for (let i = 0; i < 16; i++) {
-      const dirn = i % 2 ? 1 : -1, x = cx - span / 2 + 2 + rnd() * (span - 4), z = front + 11.75 + dirn * 0.9;
-      m.compose(new Vector3(x, 0.42, z), IDENTITY, new Vector3(1.9, 0.5, 0.95)); carBody.setMatrixAt(i, m);
-      m.compose(new Vector3(x - 0.1, 0.8, z), IDENTITY, new Vector3(1.0, 0.3, 0.8)); carTop.setMatrixAt(i, m);
-      carBody.setColorAt(i, carCols[i % carCols.length]);
-    }
-    carBody.castShadow = true; carTop.castShadow = true; this.world.add(carBody, carTop);
-
     // courtyard life: palms, a fountain, benches, a play area, parked cars and small figures. Still, decoration only.
     const palmTrunk = new MeshStandardMaterial({ color: 0x8a6f52, roughness: 1 }), palmLeaf = new MeshStandardMaterial({ color: 0x4e8f4a, roughness: 0.9 });
     this.owned.push(palmTrunk, palmLeaf);
@@ -424,13 +449,13 @@ export class TwinScene {
     this.owned.push(benchMat);
     for (let i = 0; i < 10; i++) { m.compose(new Vector3(x0 + 7 + i * ((x1 - x0 - 14) / 9), 0.28, zb + 7.5), IDENTITY, new Vector3(1, 1, 1)); bench.setMatrixAt(i, m); }
     this.world.add(bench);
-    const playMat = [0xe0574c, 0xf2b441, 0x3f8fd2].map((c) => { const q = new MeshStandardMaterial({ color: c, roughness: 0.6 }); this.owned.push(q); return q; });
+    const playMat = [0x6f7f8c, 0xb9a98f, 0x7d8f78].map((c) => { const q = new MeshStandardMaterial({ color: c, roughness: 0.6 }); this.owned.push(q); return q; });
     for (let i = 0; i < 3; i++) { const pm = new Mesh(new BoxGeometry(0.9, 0.5 + i * 0.35, 0.9), playMat[i]); pm.position.set(x1 - 6 + i * 1.3, (0.5 + i * 0.35) / 2, zb + 8); pm.castShadow = true; this.world.add(pm); }
-    const people = new InstancedMesh(new CylinderGeometry(0.09, 0.09, 0.42, 8), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), 40);
-    this.owned.push(people.material as Material);
-    const pcols = [0xd9534f, 0x3b82c4, 0xf0b429, 0x6aa84f, 0x8e6bbf, 0xffffff].map((c) => new Color(c));
-    for (let i = 0; i < 40; i++) { m.compose(new Vector3(x0 + 4 + rnd() * (x1 - x0 - 8), 0.22, zb + 6 + rnd() * (zf - zb - 12)), IDENTITY, new Vector3(1, 1, 1)); people.setMatrixAt(i, m); people.setColorAt(i, pcols[i % pcols.length]); }
-    this.world.add(people);
+    const fountainAt = { fx, fz };
+    const life = buildLife({ cx, span, front, x0, x1, zf, zb, fx: fountainAt.fx, fz: fountainAt.fz, rnd });
+    this.life = life; this.owned.push(...(life.owned as (Material | Texture)[]));
+    this.world.add(life.group);
+    life.setNight(this.night); life.tick(this.clock, 0);
 
     // trees: a trunk and two soft crowns, a few greens
     const spots: Vector3[] = [];
@@ -571,7 +596,8 @@ export class TwinScene {
   }
 
   dispose() {
-    cancelAnimationFrame(this.raf);
+    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.anim); this.moving = false;
+    window.matchMedia?.('(prefers-reduced-motion: reduce)')?.removeEventListener?.('change', this.onReduce);
     this.obs.disconnect();
     const el = this.renderer.domElement;
     el.removeEventListener('pointermove', this.move); el.removeEventListener('pointerleave', this.leave); el.removeEventListener('pointerdown', this.pdown); el.removeEventListener('pointerup', this.pup);

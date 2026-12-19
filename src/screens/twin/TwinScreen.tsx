@@ -96,7 +96,7 @@ function Inner({ me }: { me: Profile }) {
     void import('../../twin/scene').then(({ TwinScene }) => {
       if (dead || !host.current) return;
       try {
-        made = new TwinScene(host.current, { intro: import.meta.env.MODE !== 'e2e' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches, insets: () => (window.matchMedia('(min-width: 1180px)').matches ? { left: 282, right: 312 } : { left: 0, right: 0 }), onHover: (id, x, y) => setHover(id ? { id, x, y } : null), onSelect: (id) => setSelected(id) });
+        made = new TwinScene(host.current, { motion: import.meta.env.MODE !== 'e2e' || localStorage.getItem('nexus.twin.motion.test') === '1', intro: import.meta.env.MODE !== 'e2e' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches, insets: () => (window.matchMedia('(min-width: 1180px)').matches ? { left: 282, right: 312 } : { left: 0, right: 0 }), onHover: (id, x, y) => setHover(id ? { id, x, y } : null), onSelect: (id) => setSelected(id) });
         scene.current = made;
         if (import.meta.env.MODE === 'e2e') (window as unknown as { __twin?: TwinScene }).__twin = made;
         host.current.dataset.ready = 'true';
@@ -118,6 +118,8 @@ function Inner({ me }: { me: Profile }) {
   useEffect(() => { scene.current?.setSelected(selected); }, [selected, layout]);
   useEffect(() => { scene.current?.setNight(night); }, [night, ready]);
   useEffect(() => { scene.current?.setLight(light); }, [light, ready]);
+  const [moving, setMoving] = useState(false);
+  useEffect(() => { setMoving(!!scene.current?.isMoving); }, [light, ready, layout]);
   const toggleLight = () => setLight((v) => { try { localStorage.setItem('nexus.twin.light', v ? '0' : '1'); } catch { /* not saved */ } return !v; });
 
   const shownId = selected;
@@ -159,6 +161,7 @@ function Inner({ me }: { me: Profile }) {
       <div className="twin-view">
         <div ref={host} className="twin-canvas" role="group" aria-label={tr('3D view of the towers')} />
         <h1 className="twin-title">{tr('3D view')}</h1>
+        {moving && <p className="twin-demo" role="note">{tr('Moving cars, people, birds and water are demo decoration. They show nothing real.')}</p>}
         <div className="twin-tabs" role="tablist" aria-label={tr('Views')}>
           {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={`twin-tab${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{label}</button>)}
         </div>
