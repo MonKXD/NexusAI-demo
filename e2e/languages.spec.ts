@@ -50,3 +50,16 @@ test('language: Urdu flips the page to right-to-left and Tamil menus work', asyn
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   await expect(page.getByRole('navigation').getByRole('link', { name: 'முகப்பு', exact: true })).toBeVisible();
 });
+
+test('language: Tamil and Malayalam reach the screens, and a long sentence is translated', async ({ page }) => {
+  await signInOk(page, 'admin1');
+  await page.getByRole('button', { name: 'Language' }).click();
+  await page.getByRole('radio', { name: 'தமிழ்' }).click();
+  await page.goto('/more');
+  await expect(page.getByText('அளவீடுகள் தானாகவே கிளவுட் வழியாக வருகின்றன.')).toBeVisible();
+  await page.getByRole('button', { name: /^மொழி/ }).click();
+  await page.getByRole('radio', { name: 'മലയാളം' }).click();
+  await expect(page.getByText('റീഡിംഗുകൾ ക്ലൗഡ് വഴി സ്വയം എത്തുന്നു.')).toBeVisible();
+  await page.getByRole('navigation').getByRole('link', { name: /^മുന്നറിയിപ്പുകൾ/ }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+});

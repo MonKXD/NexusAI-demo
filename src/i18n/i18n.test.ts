@@ -77,3 +77,36 @@ describe('eight more languages (core screens)', () => {
     for (const c of CORE8.find((r) => r[0] === 'Local Wi-Fi address (optional)')!.slice(1)) expect(c).toMatch(/Wi-Fi/);
   });
 });
+
+import { SOUTH1 } from './south1';
+import { SOUTH2 } from './south2';
+import { SOUTH3 } from './south3';
+import { LONG } from './long';
+
+describe('Tamil, Telugu, Kannada, Malayalam on the screens (Phase 15c-2)', () => {
+  const south = [...SOUTH1, ...SOUTH2, ...SOUTH3];
+  const names = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+  const screens = [...ROWS1, ...ROWS2, ...ROWS3, ...ROWS4].map((r) => r[0]);
+  it('has four non-empty translations for every row, no duplicates', () => {
+    for (const r of south) { expect(r.length, r[0]).toBe(5); for (const c of r) expect(c.trim(), r[0]).not.toBe(''); }
+    expect(new Set(south.map((r) => r[0])).size).toBe(south.length);
+  });
+  it('keeps every {placeholder}', () => {
+    for (const r of south) for (const c of r.slice(1)) expect(names(c), r[0]).toBe(names(r[0]));
+  });
+  it('covers every screen phrase, either here or in the core set', () => {
+    const have = new Set([...south.map((r) => r[0]), ...CORE8.map((r) => r[0])]);
+    expect(screens.filter((p) => !have.has(p))).toEqual([]);
+  });
+  it('translates screen phrases in all four, and falls back to English for the rest', () => {
+    expect(translate('ta', 'Complaints')).toBe('புகார்கள்');
+    expect(translate('ml', 'Camera {name}', { name: 'Gate' })).toBe('ക്യാമറ Gate');
+    expect(translate('bn', 'Maintenance payments')).toBe('Maintenance payments');
+  });
+  it('long sentences: seven translations, technical words and the address kept', () => {
+    for (const r of LONG) { expect(r.length, r[0]).toBe(8); for (const c of r) expect(c.trim()).not.toBe(''); }
+    for (const c of LONG[0].slice(1)) { expect(c).toMatch(/Wi-Fi/); expect(c).toMatch(/http:\/\/192\.168\.4\.1\/readings/); expect(c).toMatch(/ESP32/); }
+    expect(translate('kn', LONG[2][0])).toBe(LONG[2][6]);
+    expect(translate('hi', LONG[2][0])).toBe(LONG[2][1]);
+  });
+});

@@ -32,3 +32,10 @@ Each language is one small file in `src/i18n/` (`hi.ts`, `gu.ts`, `mr.ts`). The 
 - Urdu flips the page right to left (side menu, globe and text direction). The 3D view keeps its own left-to-right layout. Only the core screens were checked in right-to-left.
 - All are machine drafts, shown as "(draft)". Ask a native speaker to check them.
 - Long help sentences are still English in every language.
+
+## Phase 15c-2 update: Tamil, Telugu, Kannada, Malayalam on every screen
+- These four now have about 470 screen phrases, the same set as Hindi, Gujarati and Marathi (files `src/i18n/south1.ts` to `south3.ts`).
+- Long sentences (the sensor connection help, the Demo role note and the "Something went wrong" screen) are translated in all seven screen languages (`src/i18n/long.ts`).
+- Still English on purpose: the fire alarm screen and fire status wording, voice commands, the welcome tour, audit action names, and the longer Alerts-screen fire notes. Safety wording is not machine translated.
+- Bengali, Punjabi, Odia and Urdu still have only the core screens. They come in the next slice (15c-3).
+- All of it is machine written and needs a native speaker to check. Anything missing shows in English, never blank.

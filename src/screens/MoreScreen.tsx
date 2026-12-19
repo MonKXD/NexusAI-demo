@@ -57,7 +57,7 @@ export function MoreScreen() {
       {sensors && (
         <section className="card" aria-labelledby="sens-h">
           <h2 id="sens-h">{t('Sensor connection')}</h2>
-          <p className="muted small">Readings arrive through the cloud automatically. To also read the ESP32 directly over Wi-Fi (works without internet, on the Android and Windows apps), enter its address, for example http://192.168.4.1/readings. Leave empty for cloud only.</p>
+          <p className="muted small">{t('Readings arrive through the cloud automatically. To also read the ESP32 directly over Wi-Fi (works without internet, on the Android and Windows apps), enter its address, for example http://192.168.4.1/readings. Leave empty for cloud only.')}</p>
           <label className="field"><span>{t('Local Wi-Fi address (optional)')}</span>
             <input value={addr} onChange={(e) => setAddr(e.target.value)} inputMode="url" placeholder="http://192.168.4.1/readings" /></label>
           <button type="button" className="btn" onClick={() => sensors.setAddress(addr)}>{t('Save address')}</button>
@@ -80,8 +80,7 @@ export function MoreScreen() {
           <span className="chip warn">DEMO</span>
         </div>
         <p className="muted">
-          Demo only, so you can see each dashboard layout. In the real app a person has one role, set when the
-          society admin approves their account (Phase 2).
+          {t('Demo only, so you can see each dashboard layout. In the real app a person has one role, set when the society admin approves their account (Phase 2).')}
         </p>
         <label className="field">
           <span>Role</span>

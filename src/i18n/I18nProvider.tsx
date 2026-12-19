@@ -8,13 +8,19 @@ import { ROWS1 } from './rows1';
 import { ROWS2 } from './rows2';
 import { ROWS3 } from './rows3';
 import { ROWS4 } from './rows4';
+import { SOUTH1 } from './south1';
+import { SOUTH2 } from './south2';
+import { SOUTH3 } from './south3';
+import { LONG } from './long';
 
 const ROWS = [...ROWS1, ...ROWS2, ...ROWS3, ...ROWS4];
-const withRows = (base: Record<string, string>, col: 1 | 2 | 3) => ({ ...Object.fromEntries(ROWS.map((r) => [r[0], r[col]])), ...base });
+const SOUTH = [...SOUTH1, ...SOUTH2, ...SOUTH3];
+const withRows = (base: Record<string, string>, col: 1 | 2 | 3) => ({ ...Object.fromEntries(ROWS.map((r) => [r[0], r[col]])), ...Object.fromEntries(LONG.map((r) => [r[0], r[col]])), ...base });
+const south = (col: number): Record<string, string> => ({ ...Object.fromEntries(SOUTH.map((r) => [r[0], r[col]])), ...Object.fromEntries(LONG.map((r) => [r[0], r[col + 3]])) });
 const core = (col: number): Record<string, string> => Object.fromEntries(CORE8.map((r) => [r[0], r[col]]));
 export const DICTS: Record<LangCode, Record<string, string>> = {
   en: {}, hi: withRows(hi, 1), gu: withRows(gu, 2), mr: withRows(mr, 3),
-  ta: core(1), te: core(2), kn: core(3), ml: core(4), bn: core(5), pa: core(6), or: core(7), ur: core(8),
+  ta: { ...south(1), ...core(1) }, te: { ...south(2), ...core(2) }, kn: { ...south(3), ...core(3) }, ml: { ...south(4), ...core(4) }, bn: core(5), pa: core(6), or: core(7), ur: core(8),
 };
 
 /** Looks an English phrase up in a language. A missing phrase stays English, so nothing is ever blank. */
