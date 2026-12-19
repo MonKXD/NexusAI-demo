@@ -15,6 +15,7 @@
     "ios:sync": "npm run build && cap sync ios",
     "desktop:dev": "npm run build && electron .",
     "desktop:pack": "npm run build && electron-builder --win --publish never",
+    "desktop:pack:mac": "npm run build && electron-builder --mac --publish never",
     "test:desktop": "npm run build && xvfb-run -a playwright test -c playwright.desktop.config.ts"
   },
   "dependencies": {
@@ -63,6 +64,7 @@
       "dist/**",
       "electron/**",
       "build/tray.png",
+      "build/icon.png",
       "package.json"
     ],
     "win": {
@@ -76,6 +78,20 @@
       ],
       "icon": "build/icon.png",
       "artifactName": "NexusAI-Setup-${version}.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.utilities",
+      "identity": null,
+      "artifactName": "NexusAI-${version}-mac.${ext}"
     },
     "nsis": {
       "oneClick": false,

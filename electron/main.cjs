@@ -1,8 +1,10 @@
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, net, protocol, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, Tray, ipcMain, nativeImage, net, protocol, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { isAllowedSensorUrl } = require('./local-address.cjs');
+const { labels } = require('./platform.cjs');
+const L = labels(process.platform);
 
 // The web app is served from app://app so it behaves like a normal secure website (Firebase, IndexedDB).
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -43,7 +45,10 @@ function createWindow() {
     win.hide();
     if (!told && tray) {
       told = true;
-      tray.displayBalloon?.({ title: 'Nexus AI is still running', content: 'It keeps watching sensors from the tray. This is not a certified fire alarm.' });
+      const title = 'Nexus AI is still running';
+      const content = `It keeps watching sensors from ${L.where}. This is not a certified fire alarm.`;
+      if (L.canBalloon) tray.displayBalloon?.({ title, content });
+      else if (Notification.isSupported()) new Notification({ title, body: content }).show();
     }
   });
 }
@@ -56,11 +61,13 @@ function show() {
 }
 
 function buildTray() {
-  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'tray.png')));
+  let img = nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'tray.png'));
+  if (L.template) { img = img.resize({ width: L.trayIconSize, height: L.trayIconSize }); img.setTemplateImage(true); }
+  tray = new Tray(img);
   tray.setToolTip('Nexus AI');
   const menu = () => Menu.buildFromTemplate([
     { label: 'Open Nexus AI', click: show },
-    { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked }) },
+    { label: L.startLabel, type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked }) },
     { type: 'separator' },
     { label: 'Quit (stops watching)', click: () => { quitting = true; app.quit(); } },
   ]);
@@ -86,5 +93,6 @@ if (!app.requestSingleInstanceLock()) {
     buildTray();
   });
   app.on('before-quit', () => { quitting = true; });
+  app.on('activate', show); // clicking the Dock icon brings the window back
   app.on('window-all-closed', () => { /* stay alive in the tray */ });
 }
