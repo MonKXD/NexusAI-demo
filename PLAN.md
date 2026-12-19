@@ -29,3 +29,4 @@
 - [ ] 23. Easy data export (planned, owner chose): one button for the admin to save people, bills and complaints as files, to help with the free-plan backup gap; no restore feature.
 - [ ] 24. Notice board with expiry (planned, owner chose): admin posts notices with start and end dates; they vanish when done and show on Home.
 - [ ] 25. Society events calendar (planned, owner chose): festivals, meetings, maintenance days; residents can say they are coming.
+- [ ] 26. Move-in / move-out checklist (planned, owner chose): steps for new residents and leavers (approval, dues cleared, gate pass, parking slot).
