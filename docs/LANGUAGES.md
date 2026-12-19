@@ -25,3 +25,10 @@ Each language is one small file in `src/i18n/` (`hi.ts`, `gu.ts`, `mr.ts`). The 
 - Sentences with names or numbers are built from small pieces, so in a few places the word order may look odd in the translated language. A native speaker should tell me which ones to fix.
 - Still English on purpose: the fire alarm screen and fire status words, the voice commands, the welcome tour, audit action names, and anything people type themselves.
 - Not translated yet: the 3D labels drawn inside the picture, dates and money formats.
+
+## Phase 15c-1 update: 12 languages on the core screens
+- Added Tamil (தமிழ்), Telugu (తెలుగు), Kannada (ಕನ್ನಡ), Malayalam (മലയാളം), Bengali (বাংলা), Punjabi (ਪੰਜਾਬੀ), Odia (ଓଡ଼ିଆ) and Urdu (اردو).
+- These eight cover only the core screens for now: menu and role names, sign-in, More and the Alerts headings (49 phrases). Every other screen is English in these eight until the next slice (15c-2).
+- Urdu flips the page right to left (side menu, globe and text direction). The 3D view keeps its own left-to-right layout. Only the core screens were checked in right-to-left.
+- All are machine drafts, shown as "(draft)". Ask a native speaker to check them.
+- Long help sentences are still English in every language.

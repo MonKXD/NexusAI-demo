@@ -3,13 +3,18 @@ import { LANGUAGES, LANG_KEY, isLang, type LangCode } from './languages';
 import { hi } from './hi';
 import { gu } from './gu';
 import { mr } from './mr';
+import { CORE8 } from './core8';
 import { ROWS1 } from './rows1';
 import { ROWS2 } from './rows2';
 import { ROWS3 } from './rows3';
 
 const ROWS = [...ROWS1, ...ROWS2, ...ROWS3];
 const withRows = (base: Record<string, string>, col: 1 | 2 | 3) => ({ ...Object.fromEntries(ROWS.map((r) => [r[0], r[col]])), ...base });
-export const DICTS: Record<LangCode, Record<string, string>> = { en: {}, hi: withRows(hi, 1), gu: withRows(gu, 2), mr: withRows(mr, 3) };
+const core = (col: number): Record<string, string> => Object.fromEntries(CORE8.map((r) => [r[0], r[col]]));
+export const DICTS: Record<LangCode, Record<string, string>> = {
+  en: {}, hi: withRows(hi, 1), gu: withRows(gu, 2), mr: withRows(mr, 3),
+  ta: core(1), te: core(2), kn: core(3), ml: core(4), bn: core(5), pa: core(6), or: core(7), ur: core(8),
+};
 
 /** Looks an English phrase up in a language. A missing phrase stays English, so nothing is ever blank. */
 export type Vars = Record<string, string | number | null | undefined>;

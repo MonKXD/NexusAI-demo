@@ -38,3 +38,15 @@ test('language: everyday screens follow too (Hindi complaints)', async ({ page }
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.getByText('नई शिकायत').first()).toBeVisible();
 });
+
+test('language: Urdu flips the page to right-to-left and Tamil menus work', async ({ page }) => {
+  await signInOk(page, 'resident');
+  await page.getByRole('button', { name: 'Language' }).click();
+  await page.getByRole('radio', { name: 'اردو' }).click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'ہوم', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^زبان/ }).click();
+  await page.getByRole('radio', { name: 'தமிழ்' }).click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'முகப்பு', exact: true })).toBeVisible();
+});

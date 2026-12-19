@@ -1,4 +1,4 @@
-export type LangCode = 'en' | 'hi' | 'gu' | 'mr';
+export type LangCode = 'en' | 'hi' | 'gu' | 'mr' | 'ta' | 'te' | 'kn' | 'ml' | 'bn' | 'pa' | 'or' | 'ur';
 
 export interface Language {
   code: LangCode;
@@ -13,6 +13,14 @@ export const LANGUAGES: Language[] = [
   { code: 'hi', name: 'हिन्दी', dir: 'ltr', reviewed: false },
   { code: 'gu', name: 'ગુજરાતી', dir: 'ltr', reviewed: false },
   { code: 'mr', name: 'मराठी', dir: 'ltr', reviewed: false },
+  { code: 'ta', name: 'தமிழ்', dir: 'ltr', reviewed: false },
+  { code: 'te', name: 'తెలుగు', dir: 'ltr', reviewed: false },
+  { code: 'kn', name: 'ಕನ್ನಡ', dir: 'ltr', reviewed: false },
+  { code: 'ml', name: 'മലയാളം', dir: 'ltr', reviewed: false },
+  { code: 'bn', name: 'বাংলা', dir: 'ltr', reviewed: false },
+  { code: 'pa', name: 'ਪੰਜਾਬੀ', dir: 'ltr', reviewed: false },
+  { code: 'or', name: 'ଓଡ଼ିଆ', dir: 'ltr', reviewed: false },
+  { code: 'ur', name: 'اردو', dir: 'rtl', reviewed: false },
 ];
 
 export const LANG_KEY = 'nexus.lang';

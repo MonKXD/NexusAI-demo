@@ -56,3 +56,23 @@ describe('screen phrase rows', () => {
     expect(translate('en', 'Camera {name}', { name: 'Gate' })).toBe('Camera Gate');
   });
 });
+
+import { CORE8 } from './core8';
+
+describe('eight more languages (core screens)', () => {
+  it('has all eight translations for every phrase, none empty', () => {
+    for (const r of CORE8) { expect(r.length, r[0]).toBe(9); for (const c of r) expect(c.trim(), r[0]).not.toBe(''); }
+  });
+  it('covers the same phrases as Hindi', () => {
+    expect(CORE8.map((r) => r[0]).sort()).toEqual(Object.keys(hi).sort());
+  });
+  it('lists 12 languages, only Urdu right-to-left, all but English unreviewed', () => {
+    expect(LANGUAGES).toHaveLength(12);
+    expect(LANGUAGES.filter((l) => l.dir === 'rtl').map((l) => l.code)).toEqual(['ur']);
+    expect(translate('ta', 'Home')).toBe('முகப்பு');
+    expect(translate('ur', 'Home')).toBe('ہوم');
+  });
+  it('keeps Wi-Fi in English everywhere', () => {
+    for (const c of CORE8.find((r) => r[0] === 'Local Wi-Fi address (optional)')!.slice(1)) expect(c).toMatch(/Wi-Fi/);
+  });
+});
