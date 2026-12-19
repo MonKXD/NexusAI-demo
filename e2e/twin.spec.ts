@@ -80,6 +80,21 @@ test.describe('3D view (Phase 11c)', () => {
     await a.ctx.close();
   });
 
+  test('a keyboard list picks a flat or a facility, and light mode can be switched on and off', async ({ browser }) => {
+    const r = await as(browser, 'resident');
+    await open(r.page);
+    await expect(r.page.locator('.twin-canvas[data-ready="true"]')).toBeVisible();
+    await r.page.getByText('Pick from a list (keyboard)').click();
+    await r.page.getByRole('combobox', { name: 'Choose a flat' }).selectOption({ label: 'A-201 (floor 2)' });
+    await expect(r.page.getByRole('region', { name: 'Card for Flat A-201' })).toBeVisible();
+    const mode = r.page.getByRole('button', { name: /Light mode|Full detail/ });
+    const before = await mode.getAttribute('aria-pressed');
+    await mode.click();
+    await expect(mode).toHaveAttribute('aria-pressed', before === 'true' ? 'false' : 'true');
+    await expect(r.page.locator('.twin-canvas canvas')).toBeVisible();
+    await r.ctx.close();
+  });
+
   test('tapping a flat in the 3D scene opens its card', async ({ browser }) => {
     const r = await as(browser, 'resident');
     await open(r.page);

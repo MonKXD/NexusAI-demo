@@ -5,16 +5,23 @@ async function as(browser: Browser, key: string) {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await signInOk(page, key);
+  // A fire alarm started by another spec on the shared emulator covers the whole screen: minimise it whenever it appears, before any click.
+  await page.addLocatorHandler(page.getByRole('button', { name: 'Minimise' }), async (b) => { await b.click(); });
   return { ctx, page };
 }
 const nav = (page: import('@playwright/test').Page, name: string) => page.getByRole('navigation').getByRole('link', { name, exact: true });
+/** A fire alarm test started by another spec on the shared emulator covers the whole screen: minimise it, then click. */
+const go = async (page: import('@playwright/test').Page, name: string) => {
+  // The shared fire alarm can cover the screen at any moment, so send the click straight to the link instead of to a point on the screen.
+  await nav(page, name).dispatchEvent('click');
+};
 const pad = (n: number) => String(n).padStart(2, '0');
 
 test.describe('maintenance payments (records only)', () => {
   test('accountant bills, resident pays by UPI and sends the reference, accountant confirms, resident gets a receipt', async ({ browser }, info) => {
     const title = `Late fee ${info.project.name} ${Date.now()}`;
     const a = await as(browser, 'accountant');
-    await nav(a.page, 'Invoices').click();
+    await go(a.page, 'Invoices');
     await expect(a.page.getByRole('heading', { name: 'Invoices', level: 1 })).toBeVisible();
 
     // where residents pay
@@ -56,10 +63,10 @@ test.describe('maintenance payments (records only)', () => {
     await expect(bill.getByText('Waiting for the accountant to confirm.')).toBeVisible();
 
     // accountant: confirms it
-    await nav(a.page, 'Dues').click();
+    await go(a.page, 'Dues');
     const waiting = a.page.getByRole('listitem', { name: /^Waiting A-1/ }).filter({ hasText: ref });
     await expect(waiting).toBeVisible();
-    await waiting.getByRole('button', { name: 'Mark paid' }).click();
+    await waiting.getByRole('button', { name: 'Mark paid' }).dispatchEvent('click');
     await expect(a.page.locator('p[role="status"]').first()).toContainText('Flat A-1 marked paid.');
     await expect(waiting).toHaveCount(0);
 
@@ -68,7 +75,7 @@ test.describe('maintenance payments (records only)', () => {
     await expect(bill.getByText('Paid', { exact: true })).toBeVisible();
 
     // undo is possible and sends it back to unpaid
-    await nav(a.page, 'Invoices').click();
+    await go(a.page, 'Invoices');
     const row = a.page.getByRole('listitem', { name: new RegExp(`Invoice A-1 ${title}`) });
     await row.getByRole('button', { name: 'Undo paid' }).click();
     await expect(row.getByText('Due', { exact: true }).or(row.getByText('Overdue', { exact: true }))).toBeVisible();
@@ -78,7 +85,7 @@ test.describe('maintenance payments (records only)', () => {
   test('monthly bills go to every listed flat once, and a resident sees only their own flat', async ({ browser }, info) => {
     const month = `2040-${pad(1 + (info.project.name === 'phone' ? 0 : 4) + info.retry)}`;
     const a = await as(browser, 'accountant');
-    await nav(a.page, 'Invoices').click();
+    await go(a.page, 'Invoices');
     await a.page.getByLabel('Month', { exact: true }).fill(month);
     await a.page.getByLabel('Amount per flat (₹)').fill('1800');
     await a.page.getByRole('button', { name: 'Create bills' }).click();
@@ -100,7 +107,7 @@ test.describe('maintenance payments (records only)', () => {
 
   test('dues overview shows totals, the collection chart and a labelled estimate, and the admin can open Payments', async ({ browser }) => {
     const a = await as(browser, 'accountant');
-    await nav(a.page, 'Dues').click();
+    await go(a.page, 'Dues');
     await expect(a.page.getByLabel('Dues summary')).toBeVisible();
     await expect(a.page.getByRole('img', { name: /Billed and collected by month/ })).toBeVisible();
     await expect(a.page.getByLabel('Forecast').getByText('Estimate', { exact: true })).toBeVisible();

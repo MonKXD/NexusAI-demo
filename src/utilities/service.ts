@@ -1,4 +1,4 @@
-import { collection, doc, onSnapshot, orderBy, query, serverTimestamp, Timestamp, where, writeBatch, limit, type DocumentData } from 'firebase/firestore';
+import { collection, deleteField, doc, onSnapshot, orderBy, query, serverTimestamp, Timestamp, where, writeBatch, limit, type DocumentData } from 'firebase/firestore';
 import type { Profile } from '../auth/types';
 import { commitOfflineSafe } from '../data/service';
 import { getFirebase } from '../firebase/config';
@@ -21,10 +21,18 @@ export function watchHistory(me: Profile, hours: number, cb: (l: HistoryPoint[])
 export function watchLimits(me: Profile, cb: (l: Limits) => void, onError: (e: Error) => void) {
   return onSnapshot(doc(getFirebase().db, 'societies', me.societyId, 'settings', 'limits'), (s) => cb(parseLimits(s.exists() ? s.data() : undefined)), onError);
 }
-/** Saves the whole settings document (only values that differ from the defaults are stored). */
-export async function saveLimits(me: Profile, limits: Limits) {
+/** The setting groups that are saved together. Saving one group never touches the others. */
+export const POWER_KEYS = ['powerLimitW'] as const;
+export const WATER_KEYS = ['tankLowPct', 'tankFullPct', 'dropPoints', 'nightFlowLpm', 'quietStart', 'quietEnd'] as const;
+type DocKey = (typeof POWER_KEYS)[number] | (typeof WATER_KEYS)[number];
+
+/** Saves only the named settings (a value left at its default is removed from the document). Another admin's change to other settings, made at the same moment, is kept. */
+export async function saveLimits(me: Profile, limits: Limits, keys: readonly DocKey[]) {
+  const stored = limitsToDoc(limits);
+  const patch: Record<string, number | ReturnType<typeof deleteField>> = {};
+  for (const k of keys) patch[k] = stored[k] ?? deleteField();
   const batch = writeBatch(getFirebase().db);
-  batch.set(doc(getFirebase().db, 'societies', me.societyId, 'settings', 'limits'), limitsToDoc(limits));
+  batch.set(doc(getFirebase().db, 'societies', me.societyId, 'settings', 'limits'), patch, { merge: true });
   await commitOfflineSafe(batch, 'The settings could not be saved');
 }
 

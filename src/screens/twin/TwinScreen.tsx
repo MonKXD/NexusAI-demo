@@ -40,6 +40,12 @@ function Inner({ me }: { me: Profile }) {
   const [counts, setCounts] = useState<Map<string, number> | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<string | null>(null);
+  // Detail level: the owner's choice if made, otherwise light on devices that report few cores or little memory.
+  const [light, setLight] = useState(() => {
+    try { const v = localStorage.getItem('nexus.twin.light'); if (v === '1' || v === '0') return v === '1'; } catch { /* storage blocked: use the automatic choice */ }
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    return (navigator.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
+  });
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
   const [failed, setFailed] = useState('');
   const [ready, setReady] = useState(false);
@@ -109,6 +115,8 @@ function Inner({ me }: { me: Profile }) {
   useEffect(() => { scene.current?.setFacilities(facilities); scene.current?.setSelected(selected); }, [facilities, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { scene.current?.setSelected(selected); }, [selected, layout]);
   useEffect(() => { scene.current?.setNight(night); }, [night, ready]);
+  useEffect(() => { scene.current?.setLight(light); }, [light, ready]);
+  const toggleLight = () => setLight((v) => { try { localStorage.setItem('nexus.twin.light', v ? '0' : '1'); } catch { /* not saved */ } return !v; });
 
   const shownId = selected;
   const shownFac = isFacilityId(shownId) ? facilities.find((x) => x.id === shownId) : undefined;
@@ -152,6 +160,7 @@ function Inner({ me }: { me: Profile }) {
         <div className="twin-tabs" role="tablist" aria-label="Views">
           {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={`twin-tab${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{label}</button>)}
         </div>
+        <button type="button" className="twin-mode twin-detail" aria-pressed={light} onClick={toggleLight} title="Light mode turns off shadows and reflections so the view runs smoothly on slower devices">{light ? 'Light mode' : 'Full detail'}</button>
         <button type="button" className="twin-mode" aria-pressed={night} onClick={() => setNight((n) => !n)}>{night ? 'Night' : 'Day'}</button>
         {hover && tip && (
           <div className="twin-tip" aria-hidden="true" style={{ left: Math.min(hover.x + 16, window.innerWidth - 270), top: Math.min(hover.y + 16, window.innerHeight - 150) }}>
@@ -207,6 +216,27 @@ function Inner({ me }: { me: Profile }) {
           <p className="small">{layout.towers.length} tower{layout.towers.length === 1 ? '' : 's'} · {layout.flats.length} flats</p>
           <p className="small muted">A simple model built from the towers and flats the admin entered. It is not a real model of the buildings, and the roads, trees and grey blocks around are only decoration. Drag to turn, scroll or pinch to zoom, tap a flat or a building to open its card, or hover over it with a mouse to see its values.</p>
           {mineId && <button type="button" className="btn ghost" onClick={() => setSelected(mineId)}>Show my flat</button>}
+          <details className="twin-list">
+            <summary>Pick from a list (keyboard)</summary>
+            <label className="field"><span className="small muted">Flat</span>
+              <select aria-label="Choose a flat" value={selected && !isFacilityId(selected) ? selected : ''} onChange={(e) => setSelected(e.target.value || null)}>
+                <option value="">None selected</option>
+                {layout.towers.map((t) => (
+                  <optgroup key={t.name} label={t.name}>
+                    {[...t.flats].sort((a, b) => a.floor - b.floor || a.number.localeCompare(b.number, undefined, { numeric: true })).map((f) => <option key={f.id} value={f.id}>{f.number} (floor {f.floor})</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            {facilities.length > 0 && (
+              <label className="field"><span className="small muted">Facility</span>
+                <select aria-label="Choose a facility" value={isFacilityId(selected) ? selected : ''} onChange={(e) => setSelected(e.target.value || null)}>
+                  <option value="">None selected</option>
+                  {facilities.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}
+                </select>
+              </label>
+            )}
+          </details>
           {empty && <p className="small" role="status">No towers or flats yet. The admin adds them in Society, then Manage.</p>}
           {layout.emptyBlocks.length > 0 && <p className="small muted">Not drawn because they have no flats yet: {layout.emptyBlocks.join(', ')}.</p>}
           {failed && <p role="alert" className="form-error">{failed}</p>}

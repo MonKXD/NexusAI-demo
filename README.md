@@ -24,6 +24,8 @@ Then answer its multiple-choice questions.
 | PLAN.md | Build phases and progress |
 | PROMPTS.md | One prompt per phase |
 | docs/SENSORS.md | Format for live sensor data |
+| docs/OWNER-GUIDE.md | Plain-words guide: set-up, roles, what is real and what is demo |
+| docs/RELEASE.md | First-release checklist and known limits |
 | tools/mock-esp32.mjs | Fake sensor board for testing without hardware |
 
 ## Test without hardware
@@ -42,14 +44,14 @@ networks.
 Install Node.js 22 (LTS) from nodejs.org once. Then, in the project folder:
 
     npm install
-    npm run dev          (opens http://localhost:5173)
+    npm run dev          (opens http://localhost:5173, uses a pretend local database)
     npm run typecheck
     npm test
+    npm run test:rules   (database security rules; needs the Firebase emulator, runs on its own)
     npm run build
 
-Phase 1 is a skeleton: theme (light, dark, match device), role-based navigation
-(bottom bar on phones, side menu on laptops) and the background. No sign-in,
-no data and no sensors yet. The role switcher on the More screen is a DEMO.
+Start with docs/OWNER-GUIDE.md (plain-words setup, roles, what is demo) and docs/RELEASE.md (release checklist and known limits).
+All the features in REQUIREMENTS.md are built except face sign-in and the AI assistant, which you deferred.
 
 Browser end-to-end tests (extra, needs Chromium; `npx playwright install chromium` the first time):
 

@@ -15,3 +15,4 @@ firebase-debug.log
 
 firmware/**/secrets.h
 release/
+tsconfig.tsbuildinfo

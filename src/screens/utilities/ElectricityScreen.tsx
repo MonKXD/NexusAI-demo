@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { SourceChip } from '../../components/LiveStatusCard';
 import type { Profile } from '../../auth/types';
-import { saveLimits } from '../../utilities/service';
-import { checkLimit, dailyUse, dayKey, lineOf } from '../../utilities/types';
+import { POWER_KEYS, saveLimits } from '../../utilities/service';
+import { checkLimit, DEFAULT_LIMITS, dailyUse, dayKey, lineOf } from '../../utilities/types';
 import { useMe } from '../complaints/shared';
 import { AlertLog, ExportCsv, DayBars, LineChart, Metric, UseForecast, useCurrent, useHistory, useLimits } from './shared';
 
@@ -27,7 +27,7 @@ function Inner({ me }: { me: Profile }) {
   const save = async (e: FormEvent) => {
     e.preventDefault(); setMsg('');
     const bad = checkLimit(val); setErr(bad); if (bad) return;
-    try { if (lims) await saveLimits(me, { ...lims, powerLimitW: Number(val) }); setMsg('Power limit saved.'); setVal(''); } catch { setErr('Could not save. Try again.'); }
+    try { await saveLimits(me, { ...DEFAULT_LIMITS, powerLimitW: Number(val) }, POWER_KEYS); setMsg('Power limit saved.'); setVal(''); } catch { setErr('Could not save. Try again.'); }
   };
   return (
     <>
@@ -52,7 +52,7 @@ function Inner({ me }: { me: Profile }) {
             {msg && <p role="status" className="muted">{msg}</p>}
             <div className="chips">
               <button type="submit" className="btn">Save limit</button>
-              {limit !== null && limit !== undefined && <button type="button" className="btn ghost" onClick={() => { if (lims) void saveLimits(me, { ...lims, powerLimitW: null }).then(() => setMsg('Power limit removed.')); }}>Remove limit</button>}
+              {limit !== null && limit !== undefined && <button type="button" className="btn ghost" onClick={() => { void saveLimits(me, DEFAULT_LIMITS, POWER_KEYS).then(() => setMsg('Power limit removed.'), () => setErr('Could not remove it. Try again.')); }}>Remove limit</button>}
             </div>
           </form>
         )}

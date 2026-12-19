@@ -249,7 +249,10 @@ body { padding-top: env(safe-area-inset-top, 0px); }
 .twin-tabs { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, 0.82); border: 1px solid var(--tw-line); backdrop-filter: blur(14px); box-shadow: 0 6px 24px rgba(20, 32, 43, 0.1); }
 .twin-tab { font: inherit; font-size: 12.5px; font-weight: 600; color: var(--tw-muted); padding: 6px 16px; border-radius: 7px; border: 0; background: transparent; cursor: pointer; }
 .twin-tab.on { background: var(--tw-ink); color: #fff; }
+.twin-list { margin-top: 8px; }
+.twin-list summary { cursor: pointer; font-size: 12.5px; font-weight: 600; }
 .twin-mode { position: absolute; right: 14px; top: 12px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--tw-ink); padding: 7px 14px; border-radius: 10px; border: 1px solid var(--tw-line); background: rgba(255, 255, 255, 0.82); backdrop-filter: blur(14px); box-shadow: 0 6px 24px rgba(20, 32, 43, 0.1); cursor: pointer; }
+.twin-detail { right: 104px; }
 .twin-stage.night .twin-title { color: #fff; }
 .twin-tip { position: fixed; z-index: 30; display: grid; gap: 2px; max-width: 260px; padding: 8px 12px; border-radius: 10px; background: rgba(20, 32, 43, 0.94); color: #fff; font-size: 12.5px; line-height: 1.35; pointer-events: none; box-shadow: 0 6px 20px rgba(10, 20, 30, 0.3); }
 .twin-tip strong { font-size: 13.5px; }

@@ -101,6 +101,7 @@ export class TwinScene {
   private facs: TwinFacility[] = [];
   private facGroup = new Group();
   private facOwned: { dispose(): void }[] = [];
+  private light = false;
   private colourMap: Map<string, number> | null = null;
   private cw = 0; // width of the towers' layout, for the compound wall
   private facLabels: { el: HTMLElement; at: Vector3 }[] = [];
@@ -200,13 +201,28 @@ export class TwinScene {
     this.scene.background = this.sky;
     this.scene.fog!.color.setHex(k.horizon);
     this.groundMat.color.setHex(k.ground); this.plazaMat.color.setHex(k.plaza); this.lawnMat.color.setHex(k.lawn); this.courtMat.color.setHex(k.court); this.roadMat.color.setHex(k.road);
-    this.hemi.intensity = k.hemi; this.sun.intensity = k.sun; this.scene.environmentIntensity = k.env;
+    this.hemi.intensity = k.hemi + (this.light ? 0.35 : 0); this.sun.intensity = k.sun; this.scene.environmentIntensity = k.env;
     this.glass.emissiveIntensity = k.glow; this.lampMat.emissiveIntensity = k.lamp;
     this.renderer.toneMappingExposure = k.exposure;
     this.fillerMat.color.setHex(k.filler); this.concrete.color.setHex(k.concrete); this.dark.color.setHex(k.trim);
     if (this.colourMap) this.setColours(this.colourMap); else this.draw();
   }
   get isNight() { return this.night; }
+
+  /** Light mode for slow devices: no shadows, no glass reflections, normal pixel density. The scene looks flatter but moves smoothly. */
+  setLight(on: boolean) {
+    this.light = on;
+    this.renderer.setPixelRatio(on ? 1 : Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.shadowMap.enabled = !on;
+    this.sun.castShadow = !on;
+    this.scene.environment = on ? null : this.envTex;
+    this.glass.metalness = on ? 0.05 : 0.4;
+    this.hemi.intensity = (this.night ? NIGHT : DAY).hemi + (on ? 0.35 : 0);
+    this.scene.traverse((o) => { const m = (o as Mesh).material; if (Array.isArray(m)) m.forEach((x) => { x.needsUpdate = true; }); else if (m) m.needsUpdate = true; });
+    this.resize();
+    this.draw();
+  }
+  get isLight() { return this.light; }
 
   private clearWorld() {
     for (const lab of this.labels) lab.el.remove();

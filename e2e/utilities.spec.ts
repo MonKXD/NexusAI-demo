@@ -40,7 +40,8 @@ test.describe('water, electricity and devices', () => {
 
     const r = await as(browser, 'resident');
     await r.page.getByRole('link', { name: 'Electricity', exact: true }).click();
-    await expect(r.page.getByText('5000 W', { exact: true }).first()).toBeVisible();
+    // Saving water alert levels in another test at the same moment must not erase this limit (each setting group is saved on its own).
+    await expect(r.page.getByText('5000 W', { exact: true }).first()).toBeVisible({ timeout: 15_000 });
     await expect(r.page.getByLabel('Power limit (W)')).toHaveCount(0);
     await expect(r.page.getByLabel('Limit status')).toHaveText(/--|Within the limit|Over the limit/);
     await a.ctx.close(); await r.ctx.close();

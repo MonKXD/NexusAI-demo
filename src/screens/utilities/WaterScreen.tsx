@@ -2,7 +2,7 @@ import { SourceChip } from '../../components/LiveStatusCard';
 import type { Profile } from '../../auth/types';
 import { metricText } from '../../sensors/types';
 import { useState, type FormEvent } from 'react';
-import { saveLimits } from '../../utilities/service';
+import { saveLimits, WATER_KEYS } from '../../utilities/service';
 import { DEFAULT_LIMITS, NIGHT_FLOW_MINUTES, TANK_DROP_MINUTES, dailyUse, dayKey, formOf, lineOf, readAlertForm, type Limits } from '../../utilities/types';
 import { useMe } from '../complaints/shared';
 import { AlertLog, ExportCsv, DayBars, LineChart, Metric, TankForecast, UseForecast, useCurrent, useHistory, useLimits } from './shared';
@@ -27,9 +27,9 @@ function AlertSettings({ me, limits }: { me: Profile; limits: Limits }) {
     const r = readAlertForm(shown, limits);
     if ('error' in r) { setErr(r.error); return; }
     setErr('');
-    try { await saveLimits(me, r.limits); setMsg('Alert settings saved.'); setTouched(false); } catch { setErr('Could not save. Try again.'); }
+    try { await saveLimits(me, r.limits, WATER_KEYS); setMsg('Alert settings saved.'); setTouched(false); } catch { setErr('Could not save. Try again.'); }
   };
-  const reset = async () => { setErr(''); try { await saveLimits(me, { ...DEFAULT_LIMITS, powerLimitW: limits.powerLimitW }); setMsg('Alert settings set back to the defaults.'); setTouched(false); } catch { setErr('Could not save. Try again.'); } };
+  const reset = async () => { setErr(''); try { await saveLimits(me, DEFAULT_LIMITS, WATER_KEYS); setMsg('Alert settings set back to the defaults.'); setTouched(false); } catch { setErr('Could not save. Try again.'); } };
   return (
     <form className="card" onSubmit={(e) => void save(e)} aria-label="Water alert settings">
       <h2>Alert settings</h2>
