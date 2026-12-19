@@ -1,3 +1,4 @@
+import { useT } from '../../i18n/I18nProvider';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { watchNotices } from '../../data/service';
@@ -38,7 +39,8 @@ export function useLimits(me: Profile): Limits | null {
 
 /** A small line of one value over time. Gaps are not joined across more than 3 hours, and nothing is drawn without data. */
 export function LineChart({ points, label, unit, digits = 0, min, max }: { points: { t: number; v: number }[]; label: string; unit: string; digits?: number; min?: number; max?: number }) {
-  if (points.length < 2) return <p className="muted small">No history yet for {label.toLowerCase()}. The board stores one record every 15 minutes.</p>;
+  const tr = useT();
+  if (points.length < 2) return <p className="muted small">{tr('No history yet for')} {label.toLowerCase()}{tr('. The board stores one record every 15 minutes.')}</p>;
   const w = 320, h = 90;
   const t0 = points[0].t, t1 = points[points.length - 1].t;
   const lo = min ?? Math.min(...points.map((p) => p.v)), hi = max ?? Math.max(...points.map((p) => p.v));
@@ -53,9 +55,9 @@ export function LineChart({ points, label, unit, digits = 0, min, max }: { point
   if (cur.length > 1) segs.push(cur.join(' '));
   const f = (v: number) => `${Number(v.toFixed(digits))} ${unit}`;
   return (
-    <figure className="linechart" role="img" aria-label={`${label}, last 24 hours: lowest ${f(Math.min(...points.map((p) => p.v)))}, highest ${f(Math.max(...points.map((p) => p.v)))}, latest ${f(points[points.length - 1].v)}`}>
+    <figure className="linechart" role="img" aria-label={tr('{label}, last 24 hours: lowest {v2}, highest {v3}, latest {v4}', { label, v2: f(Math.min(...points.map((p) => p.v))), v3: f(Math.max(...points.map((p) => p.v))), v4: f(points[points.length - 1].v) })}>
       <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">{segs.map((s, i) => <polyline key={i} points={s} fill="none" style={{ stroke: 'var(--accent)' }} strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}</svg>
-      <figcaption className="small muted">Low {f(Math.min(...points.map((p) => p.v)))} · High {f(Math.max(...points.map((p) => p.v)))} · Latest {f(points[points.length - 1].v)}</figcaption>
+      <figcaption className="small muted">{tr('Low')} {f(Math.min(...points.map((p) => p.v)))} {tr('· High')} {f(Math.max(...points.map((p) => p.v)))} {tr('· Latest')} {f(points[points.length - 1].v)}</figcaption>
     </figure>
   );
 }
@@ -63,10 +65,11 @@ export function LineChart({ points, label, unit, digits = 0, min, max }: { point
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 /** Bars per day. A day with no records shows "--", never 0. */
 export function DayBars({ days, label, unit, digits = 0 }: { days: DayUse[]; label: string; unit: string; digits?: number }) {
+  const tr = useT();
   const max = Math.max(1, ...days.map((d) => d.amount ?? 0));
   const text = days.map((d) => `${d.date}: ${d.amount === null ? 'no data' : `${Number(d.amount.toFixed(digits))} ${unit}`}`).join('; ');
   return (
-    <div className="daybars" role="img" aria-label={`${label} per day. ${text}`}>
+    <div className="daybars" role="img" aria-label={tr('{label} per day. {text}', { label, text })}>
       {days.map((d) => (
         <div key={d.date} className="daybar" aria-hidden="true">
           <div className="daybar-track"><div className="daybar-fill" style={{ height: d.amount === null ? '0%' : `${Math.max(2, (d.amount / max) * 100)}%` }} /></div>
@@ -80,6 +83,7 @@ export function DayBars({ days, label, unit, digits = 0 }: { days: DayUse[]; lab
 
 /** Downloads the loaded history (up to 7 days) as a CSV file. */
 export function ExportCsv({ hist }: { hist: HistoryPoint[] | null }) {
+  const tr = useT();
   const has = !!hist && hist.length > 0;
   const save = () => {
     if (!hist) return;
@@ -91,32 +95,33 @@ export function ExportCsv({ hist }: { hist: HistoryPoint[] | null }) {
   };
   return (
     <section className="card" aria-labelledby="csv-h">
-      <h2 id="csv-h">Export history</h2>
-      <p className="muted small">Saves the last 7 days of 15-minute records as a spreadsheet file (CSV). Empty cells mean the board sent no value. Demo rows are marked "demo".</p>
-      <button type="button" className="btn ghost" onClick={save} disabled={!has}>Download CSV</button>
-      {hist !== null && !has && <p className="muted small">No records to export yet.</p>}
+      <h2 id="csv-h">{tr('Export history')}</h2>
+      <p className="muted small">{tr('Saves the last 7 days of 15-minute records as a spreadsheet file (CSV). Empty cells mean the board sent no value. Demo rows are marked "demo".')}</p>
+      <button type="button" className="btn ghost" onClick={save} disabled={!has}>{tr('Download CSV')}</button>
+      {hist !== null && !has && <p className="muted small">{tr('No records to export yet.')}</p>}
     </section>
   );
 }
 
 /** The most recent notices of the given types that this user receives (admin and facility only). */
 export function AlertLog({ me, types, title, empty }: { me: Profile; types: Notice['type'][]; title: string; empty: string }) {
+  const tr = useT();
   const [list, setList] = useState<Notice[] | null>(null);
   const [err, setErr] = useState('');
-  useEffect(() => watchNotices(me, (l) => setList(l), () => setErr('Could not load the alert log.')), [me.uid, me.societyId, me.role]);
+  useEffect(() => watchNotices(me, (l) => setList(l), () => setErr(tr('Could not load the alert log.'))), [me.uid, me.societyId, me.role]);
   const rows = list?.filter((n) => types.includes(n.type)).slice(0, 10);
   return (
     <section className="card" aria-labelledby="log-h">
       <h2 id="log-h">{title}</h2>
       {err && <p role="alert" className="form-error">{err}</p>}
-      {list === null && !err && <p className="muted">Loading…</p>}
+      {list === null && !err && <p className="muted">{tr('Loading…')}</p>}
       {rows?.length === 0 && <p className="muted">{empty}</p>}
       <ul className="plain-list">
         {rows?.map((n) => (
           <li key={n.id}><strong>{n.title}</strong><br /><span className="muted small">{n.body} · {formatWhen(n.createdAt)}</span></li>
         ))}
       </ul>
-      <p className="muted small">The 10 most recent. <Link to="/alerts">All alerts</Link></p>
+      <p className="muted small">{tr('The 10 most recent.')} <Link to="/alerts">{tr('All alerts')}</Link></p>
     </section>
   );
 }
@@ -125,19 +130,20 @@ const TREND_TEXT = { up: 'use is going up', down: 'use is going down', steady: '
 
 /** Next week's use, as an ESTIMATE from the real (not demo) records of the last days. */
 export function UseForecast({ hist, field, label, unit, digits = 0 }: { hist: HistoryPoint[] | null; field: 'energy' | 'totalWater'; label: string; unit: string; digits?: number }) {
+  const tr = useT();
   const f = hist ? forecastUse(hist, field, Date.now()) : null;
   const n = (v: number) => Number(v.toFixed(digits)).toLocaleString('en-IN');
   return (
     <section className="card" aria-labelledby={`fc-${field}`}>
-      <h2 id={`fc-${field}`}>Next 7 days <span className="chip">Estimate</span></h2>
-      {hist === null ? <p className="muted">Loading…</p> : f === null ? (
-        <p className="muted small">Not enough real records yet to estimate. It needs at least {MIN_DAYS} complete days from the board (demo data is never used).</p>
+      <h2 id={`fc-${field}`}>{tr('Next 7 days')} <span className="chip">{tr('Estimate')}</span></h2>
+      {hist === null ? <p className="muted">{tr('Loading…')}</p> : f === null ? (
+        <p className="muted small">{tr('Not enough real records yet to estimate. It needs at least')} {MIN_DAYS} {tr('complete days from the board (demo data is never used).')}</p>
       ) : (
         <>
           <p><strong className="big">{n(f.week)} {unit}</strong></p>
           <ForecastBars hist={hist ?? []} field={field} f={f} unit={unit} digits={digits} />
-          <p className="small muted">{label} about {n(f.perDay)} {unit} a day, {TREND_TEXT[f.trend]}. Based on the last {f.basedOnDays} complete days.</p>
-          <p className="small muted">A simple average, not a promise. Weather, guests and repairs can change it.</p>
+          <p className="small muted">{label} {tr('about')} {n(f.perDay)} {unit} {tr('a day,')} {TREND_TEXT[f.trend]}{tr('. Based on the last')} {f.basedOnDays} {tr('complete days.')}</p>
+          <p className="small muted">{tr('A simple average, not a promise. Weather, guests and repairs can change it.')}</p>
         </>
       )}
     </section>
@@ -146,19 +152,20 @@ export function UseForecast({ hist, field, label, unit, digits = 0 }: { hist: Hi
 
 /** When the tank may run low, from how fast it fell over the last 6 hours. */
 export function TankForecast({ hist, lowPct }: { hist: HistoryPoint[] | null; lowPct: number | null }) {
+  const tr = useT();
   const e = hist ? tankEstimate(hist, Date.now(), lowPct) : null;
   const goal = lowPct === null ? 'empty' : `${lowPct}%`;
   return (
     <section className="card" aria-labelledby="tank-fc">
-      <h2 id="tank-fc">Tank estimate <span className="chip">Estimate</span></h2>
-      {hist === null ? <p className="muted">Loading…</p> : e === null ? (
-        <p className="muted small">No estimate. It needs at least {TANK_MIN_POINTS} recent real records from the board, the latest less than 45 minutes old, and a level above {goal}.</p>
+      <h2 id="tank-fc">{tr('Tank estimate')} <span className="chip">{tr('Estimate')}</span></h2>
+      {hist === null ? <p className="muted">{tr('Loading…')}</p> : e === null ? (
+        <p className="muted small">{tr('No estimate. It needs at least')} {TANK_MIN_POINTS} {tr('recent real records from the board, the latest less than 45 minutes old, and a level above')} {goal}.</p>
       ) : e.kind === 'falling' ? (
-        <p role="status"><strong>May reach {goal} in {hoursText(e.hoursLeft)}</strong> <span className="small muted">(falling about {Number(e.ratePerHour.toFixed(1))} points an hour)</span></p>
+        <p role="status"><strong>{tr('May reach')} {goal} {tr('in')} {hoursText(e.hoursLeft)}</strong> <span className="small muted">{tr('(falling about')} {Number(e.ratePerHour.toFixed(1))} {tr('points an hour)')}</span></p>
       ) : (
-        <p role="status"><strong>{e.kind === 'rising' ? 'The tank is filling.' : 'The tank level is steady.'}</strong> <span className="small muted">No time to {goal} to estimate.</span></p>
+        <p role="status"><strong>{e.kind === 'rising' ? tr('The tank is filling.') : tr('The tank level is steady.')}</strong> <span className="small muted">{tr('No time to')} {goal} {tr('to estimate.')}</span></p>
       )}
-      <p className="small muted">A straight line through the last 6 hours. Refills and heavy use change it.</p>
+      <p className="small muted">{tr('A straight line through the last 6 hours. Refills and heavy use change it.')}</p>
     </section>
   );
 }
@@ -166,6 +173,7 @@ export function TankForecast({ hist, lowPct }: { hist: HistoryPoint[] | null; lo
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 /** The last complete days (solid) followed by 7 predicted days (dashed, each the same average, so it is an estimate and not a daily guess). */
 function ForecastBars({ hist, field, f, unit, digits }: { hist: HistoryPoint[]; field: 'energy' | 'totalWater'; f: ReturnType<typeof forecastUse> & object; unit: string; digits: number }) {
+  const tr = useT();
   const now = Date.now();
   const past = dailyUse(hist.filter((p) => !p.demo), field, dayKey(now - 86_400_000), 4);
   const next = Array.from({ length: 7 }, (_, i) => { const t = now + (i + 1) * 86_400_000; return { date: dayKey(t), amount: f.perDay }; });
@@ -182,7 +190,7 @@ function ForecastBars({ hist, field, f, unit, digits }: { hist: HistoryPoint[]; 
   return (
     <>
       <div className="daybars forecast-bars" role="img" aria-label={label}>{past.map((d) => bar(d, false))}{next.map((d) => bar(d, true))}</div>
-      <p className="small muted">Solid bars are real days. Dashed bars are the estimate.</p>
+      <p className="small muted">{tr('Solid bars are real days. Dashed bars are the estimate.')}</p>
     </>
   );
 }

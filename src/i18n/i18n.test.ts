@@ -36,3 +36,23 @@ describe('languages', () => {
     for (const d of Object.values(all)) expect(d['Local Wi-Fi address (optional)']).toMatch(/Wi-Fi/);
   });
 });
+
+import { ROWS1 } from './rows1';
+import { ROWS2 } from './rows2';
+import { ROWS3 } from './rows3';
+
+describe('screen phrase rows', () => {
+  const rows = [...ROWS1, ...ROWS2, ...ROWS3];
+  const names = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+  it('has no duplicate or empty phrases', () => {
+    expect(new Set(rows.map((r) => r[0])).size).toBe(rows.length);
+    for (const r of rows) for (const c of r) expect(c.trim(), r[0]).not.toBe('');
+  });
+  it('keeps every {placeholder} in every language', () => {
+    for (const r of rows) for (const c of r.slice(1)) expect(names(c), r[0]).toBe(names(r[0]));
+  });
+  it('fills placeholders when translating', () => {
+    expect(translate('hi', 'Camera {name}', { name: 'Gate' })).toBe('कैमरा Gate');
+    expect(translate('en', 'Camera {name}', { name: 'Gate' })).toBe('Camera Gate');
+  });
+});

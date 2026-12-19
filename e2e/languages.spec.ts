@@ -29,3 +29,12 @@ test('language: English stays the default for a new browser', async ({ page }) =
   await signInOk(page, 'resident');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
+
+test('language: everyday screens follow too (Hindi complaints)', async ({ page }) => {
+  await signInOk(page, 'resident');
+  await page.getByRole('button', { name: 'Language' }).click();
+  await page.getByRole('radio', { name: 'हिन्दी' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'शिकायतें', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByText('नई शिकायत').first()).toBeVisible();
+});

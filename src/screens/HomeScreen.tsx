@@ -1,3 +1,4 @@
+import { useT } from '../i18n/I18nProvider';
 import { useEffect, useState } from 'react';
 import { collection, onSnapshot, type Timestamp } from 'firebase/firestore';
 import { Link } from 'react-router-dom';
@@ -30,30 +31,33 @@ function Insight({ tag, title, text, tone }: { tag: string; title: string; text:
 const NO_READING = 'No current reading';
 
 function Header({ me, place }: { me: Profile; place: string }) {
+  const tr = useT();
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   const first = me.name.split(' ')[0] || me.name;
   return (
     <header className="hero">
-      <span className="chip">Today's briefing · {today}</span>
-      <h1>Namaste, {first}</h1>
+      <span className="chip">{tr('Today\'s briefing ·')} {today}</span>
+      <h1>{tr('Namaste,')} {first}</h1>
       <p className="muted">{place}</p>
     </header>
   );
 }
 
 function Insights({ items }: { items: { tag: string; title: string; text: string; tone?: string }[] }) {
+  const tr = useT();
   return (
     <section aria-labelledby="know-h" className="stack">
-      <h2 id="know-h">What you need to know today</h2>
+      <h2 id="know-h">{tr('What you need to know today')}</h2>
       <div className="insights">{items.map((i) => <Insight key={i.title} {...i} />)}</div>
     </section>
   );
 }
 
 function Quick({ links, note }: { links: { to: string; icon: 'clipboard' | 'bell' | 'pulse' | 'grid'; label: string }[]; note?: string }) {
+  const tr = useT();
   return (
     <section className="card" aria-labelledby="qa-h">
-      <h2 id="qa-h">Quick actions</h2>
+      <h2 id="qa-h">{tr('Quick actions')}</h2>
       <div className="quick">
         {links.map((l) => <Link key={l.to + l.label} to={l.to} className="quick-btn"><Icon name={l.icon} size={20} />{l.label}</Link>)}
       </div>
@@ -63,13 +67,14 @@ function Quick({ links, note }: { links: { to: string; icon: 'clipboard' | 'bell
 }
 
 function LatestNotices() {
+  const tr = useT();
   const notices = useNotices();
   const latest = notices?.notices?.slice(0, 3) ?? [];
   return (
     <section className="card" aria-labelledby="latest-h">
-      <div className="row"><h2 id="latest-h">Latest notices</h2><Link to="/alerts">See all</Link></div>
-      {notices?.notices === null && <p className="muted">Loading…</p>}
-      {latest.length === 0 && notices?.notices && <p className="muted">No notices yet.</p>}
+      <div className="row"><h2 id="latest-h">{tr('Latest notices')}</h2><Link to="/alerts">{tr('See all')}</Link></div>
+      {notices?.notices === null && <p className="muted">{tr('Loading…')}</p>}
+      {latest.length === 0 && notices?.notices && <p className="muted">{tr('No notices yet.')}</p>}
       <ul className="plain-list">
         {latest.map((n) => (
           <li key={n.id}><strong>{n.title}</strong><br /><span className="muted small">{n.body} · {formatWhen(n.createdAt)}</span></li>
@@ -119,6 +124,7 @@ const shown = (n: number | undefined, word: string) => (n === undefined ? 'Loadi
 
 /** Resident dashboard. Every line comes from real data: sensor readings, complaints, notices. */
 function ResidentHome({ me }: { me: Profile }) {
+  const tr = useT();
   const open = useMyComplaints(me);
   const unread = useUnreadCard();
   const bills = useBills(me, true);
@@ -133,8 +139,8 @@ function ResidentHome({ me }: { me: Profile }) {
         links={[{ to: '/complaints/new', icon: 'clipboard', label: 'New complaint' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }, { to: '/sensors', icon: 'pulse', label: 'Live sensors' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/twin', icon: 'grid', label: '3D view' }, { to: '/visitors', icon: 'clipboard', label: 'Visitor passes' }, { to: '/amenities', icon: 'grid', label: 'Book amenity' }, { to: '/parking', icon: 'grid', label: 'Parking' }, { to: '/payments', icon: 'clipboard', label: 'Pay maintenance' }, { to: '/water', icon: 'pulse', label: 'Water' }, { to: '/electricity', icon: 'pulse', label: 'Electricity' }]}
       />
       <section className="card" aria-labelledby="mine-h">
-        <div className="row"><h2 id="mine-h">My complaints</h2><Link to="/complaints">See all</Link></div>
-        <p><strong className="big" aria-label="Open complaints">{open ?? '…'}</strong> <span className="muted">open</span></p>
+        <div className="row"><h2 id="mine-h">{tr('My complaints')}</h2><Link to="/complaints">{tr('See all')}</Link></div>
+        <p><strong className="big" aria-label={tr('Open complaints')}>{open ?? '…'}</strong> <span className="muted">{tr('open')}</span></p>
       </section>
       <LatestNotices />
     </>
@@ -143,11 +149,12 @@ function ResidentHome({ me }: { me: Profile }) {
 
 /** Visitors cannot read sensors or complaints (security rules), so they see only what they may. */
 function VisitorHome({ me }: { me: Profile }) {
+  const tr = useT();
   return (
     <>
       <Header me={me} place="Visitor" />
       <Insights items={[useUnreadCard()]} />
-      <p className="muted small">Sensor readings are shown to residents and staff only.</p>
+      <p className="muted small">{tr('Sensor readings are shown to residents and staff only.')}</p>
       <Quick links={[{ to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
       <LatestNotices />
     </>
@@ -180,13 +187,14 @@ function StaffHome({ me }: { me: Profile }) {
 }
 
 function PeopleWaiting({ list }: { list: Profile[] | null }) {
+  const tr = useT();
   return (
     <section className="card" aria-labelledby="wait-h">
-      <div className="row"><h2 id="wait-h">Waiting for approval</h2><Link to="/requests">Review people</Link></div>
-      {list === null && <p className="muted">Loading…</p>}
-      {list && list.length === 0 && <p className="muted">Nobody is waiting.</p>}
+      <div className="row"><h2 id="wait-h">{tr('Waiting for approval')}</h2><Link to="/requests">{tr('Review people')}</Link></div>
+      {list === null && <p className="muted">{tr('Loading…')}</p>}
+      {list && list.length === 0 && <p className="muted">{tr('Nobody is waiting.')}</p>}
       <ul className="plain-list">
-        {list?.slice(0, 5).map((p) => <li key={p.uid}><strong>{p.name}</strong><br /><span className="muted small">Asked to join as {p.requestedRole ?? p.role}</span></li>)}
+        {list?.slice(0, 5).map((p) => <li key={p.uid}><strong>{p.name}</strong><br /><span className="muted small">{tr('Asked to join as')} {p.requestedRole ?? p.role}</span></li>)}
       </ul>
     </section>
   );
@@ -230,6 +238,7 @@ function useDeviceDocs(societies: Society[] | null) {
 }
 
 function SuperHome({ me }: { me: Profile }) {
+  const tr = useT();
   const [societies, setSocieties] = useState<Society[] | null>(null);
   useEffect(() => authService.watchSocieties(setSocieties, () => setSocieties([])), []);
   const pending = usePendingPeople(me);
@@ -250,8 +259,8 @@ function SuperHome({ me }: { me: Profile }) {
       ]} />
       <Quick links={[{ to: '/societies', icon: 'grid', label: 'Add society' }, { to: '/requests', icon: 'clipboard', label: 'Review people' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
       <section className="card" aria-labelledby="soc-h">
-        <div className="row"><h2 id="soc-h">Societies</h2><Link to="/societies">Manage</Link></div>
-        {societies && societies.length === 0 && <p className="muted">No societies yet.</p>}
+        <div className="row"><h2 id="soc-h">{tr('Societies')}</h2><Link to="/societies">{tr('Manage')}</Link></div>
+        {societies && societies.length === 0 && <p className="muted">{tr('No societies yet.')}</p>}
         <ul className="plain-list">{societies?.slice(0, 6).map((s) => <li key={s.id}><strong>{s.name}</strong>{s.address && <><br /><span className="muted small">{s.address}</span></>}</li>)}</ul>
       </section>
       <PeopleWaiting list={pending} />

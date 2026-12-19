@@ -1,3 +1,4 @@
+import { useT } from '../i18n/I18nProvider';
 import { SourceChip } from '../components/LiveStatusCard';
 import { useSensors } from '../sensors/SensorProvider';
 import { chooseCurrent, fireView, metricText, type Current, type Reading } from '../sensors/types';
@@ -21,6 +22,7 @@ function Metric({ c, label, pick, digits, unit }: { c: Current; label: string; p
 }
 
 export function SensorsScreen({ title }: { title: string }) {
+  const tr = useT();
   const s = useSensors();
   const c = s ?? NONE;
   const now = s?.now ?? Date.now();
@@ -32,20 +34,20 @@ export function SensorsScreen({ title }: { title: string }) {
     <>
       <div className="row"><h1>{title}</h1><SourceChip s={c} /></div>
       {c.state === 'none' && (
-        <section className="card"><p>No sensor has reported yet.</p><p className="muted small">Set up the sensor connection under More, or switch on your ESP32. Values stay "--" until a current reading arrives.</p></section>
+        <section className="card"><p>{tr('No sensor has reported yet.')}</p><p className="muted small">{tr('Set up the sensor connection under More, or switch on your ESP32. Values stay "--" until a current reading arrives.')}</p></section>
       )}
       {c.state === 'offline' && (
-        <section className="card" role="status"><p><strong>Sensor offline.</strong> Last data {ageText(now, c.lastSeen)}. Old numbers are hidden so they are not mistaken for current ones.</p></section>
+        <section className="card" role="status"><p><strong>{tr('Sensor offline.')}</strong> {tr('Last data')} {ageText(now, c.lastSeen)}{tr('. Old numbers are hidden so they are not mistaken for current ones.')}</p></section>
       )}
 
       <section className={`card fire-card-s tone-border-${fire.tone}`} aria-labelledby="fire-h">
-        <h2 id="fire-h">Fire</h2>
+        <h2 id="fire-h">{tr('Fire')}</h2>
         <strong className={`big tone-${fire.tone}`} aria-label={fire.aria}>{fire.label}</strong>
-        <p className="muted small">A flame sensor is an aid, not a fire alarm system. Keep your normal smoke detectors and alarms.</p>
+        <p className="muted small">{tr('A flame sensor is an aid, not a fire alarm system. Keep your normal smoke detectors and alarms.')}</p>
       </section>
 
       <section className="card" aria-labelledby="elec-h">
-        <h2 id="elec-h">Electricity</h2>
+        <h2 id="elec-h">{tr('Electricity')}</h2>
         <div className="grid2">
           <Metric c={c} label="Power" pick={(r) => r.power} digits={0} unit="W" />
           <Metric c={c} label="Voltage" pick={(r) => r.voltage} digits={1} unit="V" />
@@ -55,12 +57,12 @@ export function SensorsScreen({ title }: { title: string }) {
       </section>
 
       <section className="card" aria-labelledby="tank-h">
-        <h2 id="tank-h">Water tank</h2>
+        <h2 id="tank-h">{tr('Water tank')}</h2>
         <strong className="big" aria-label={tank.aria}>{tank.text}</strong>
         <div
           className="meter"
           role="meter"
-          aria-label="Water tank level"
+          aria-label={tr('Water tank level')}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={c.state === 'live' && level !== null ? level : undefined}
@@ -71,23 +73,23 @@ export function SensorsScreen({ title }: { title: string }) {
       </section>
 
       <section className="card" aria-labelledby="water-h">
-        <h2 id="water-h">Water use and quality</h2>
+        <h2 id="water-h">{tr('Water use and quality')}</h2>
         <div className="grid2">
           <Metric c={c} label="Flow" pick={(r) => r.flowRate} digits={1} unit="L/min" />
           <Metric c={c} label="Total used" pick={(r) => r.totalWater} digits={0} unit="L" />
           <Metric c={c} label="Pressure" pick={(r) => r.pressure} digits={2} unit="bar" />
           <Metric c={c} label="Water clarity sensor" pick={(r) => r.turbidityVoltage} digits={2} unit="V" />
         </div>
-        <p className="muted small">The clarity value is the raw sensor voltage. It is not a drinking-water test.</p>
+        <p className="muted small">{tr('The clarity value is the raw sensor voltage. It is not a drinking-water test.')}</p>
       </section>
 
       <section className="card" aria-labelledby="health-h">
-        <h2 id="health-h">Sensor health</h2>
+        <h2 id="health-h">{tr('Sensor health')}</h2>
         <ul className="plain-list">
-          <li>Source: <strong>{c.state === 'live' ? (c.source === 'local' ? 'Local Wi-Fi' : 'Cloud') : c.state === 'offline' ? 'Offline' : 'None yet'}</strong></li>
-          <li>Last new reading: <strong>{ageText(now, c.lastSeen)}</strong></li>
-          <li>Wi-Fi address: <strong>{s?.address || 'not set (cloud only)'}</strong></li>
-          {c.reading && <li>Device: <strong>{c.reading.deviceId}</strong>{c.reading.demo ? ' · DEMO data, not real sensors' : ''}</li>}
+          <li>{tr('Source:')} <strong>{c.state === 'live' ? (c.source === 'local' ? tr('Local Wi-Fi') : tr('Cloud')) : c.state === 'offline' ? tr('Offline') : tr('None yet')}</strong></li>
+          <li>{tr('Last new reading:')} <strong>{ageText(now, c.lastSeen)}</strong></li>
+          <li>{tr('Wi-Fi address:')} <strong>{s?.address || tr('not set (cloud only)')}</strong></li>
+          {c.reading && <li>{tr('Device:')} <strong>{c.reading.deviceId}</strong>{c.reading.demo ? tr(' · DEMO data, not real sensors') : ''}</li>}
         </ul>
       </section>
     </>

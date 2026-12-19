@@ -1,3 +1,4 @@
+import { useT } from '../../i18n/I18nProvider';
 import QRCode from 'qrcode';
 import { calendarUrlMs } from '../../google/calendar';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -19,15 +20,16 @@ function useNow() {
 }
 
 function LogList({ rows, empty }: { rows: LogRow[] | null; empty: string }) {
+  const tr = useT();
   return (
     <>
-      {rows === null && <p className="muted">Loading…</p>}
+      {rows === null && <p className="muted">{tr('Loading…')}</p>}
       {rows && rows.length === 0 && <p className="muted">{empty}</p>}
       <ul className="plain-list">
         {rows?.map((r) => (
           <li key={r.id}>
-            <strong>{r.visitorName}</strong> <span className={`chip ${r.result === 'denied' ? 'bad' : r.result === 'entry' ? 'ok' : ''}`}>{r.result === 'entry' ? 'Entered' : r.result === 'exit' ? 'Left' : 'Refused'}</span><br />
-            <span className="muted small">{r.flat ? `Flat ${r.flat} · ` : ''}{when(r.at)} · by {r.guardName}{r.reason ? ` · ${r.reason}` : ''}</span>
+            <strong>{r.visitorName}</strong> <span className={`chip ${r.result === 'denied' ? 'bad' : r.result === 'entry' ? 'ok' : ''}`}>{r.result === 'entry' ? tr('Entered') : r.result === 'exit' ? tr('Left') : tr('Refused')}</span><br />
+            <span className="muted small">{r.flat ? `Flat ${r.flat} · ` : ''}{when(r.at)} {tr('· by')} {r.guardName}{r.reason ? ` · ${r.reason}` : ''}</span>
           </li>
         ))}
       </ul>
@@ -37,6 +39,7 @@ function LogList({ rows, empty }: { rows: LogRow[] | null; empty: string }) {
 
 /** The gate pass: QR, short code, time left, who it is for, and Copy / Share. The QR holds only a random id. */
 function QrCard({ societyId, p }: { societyId: string; p: Pass }) {
+  const tr = useT();
   const [url, setUrl] = useState('');
   const [note, setNote] = useState('');
   const [now, setNow] = useState(() => Date.now());
@@ -45,31 +48,31 @@ function QrCard({ societyId, p }: { societyId: string; p: Pass }) {
   const left = validityLeft(p, now);
   // The calendar event holds the visitor and flat only: the pass code stays out of Google.
   const calUrl = calendarUrlMs({ title: `Visitor: ${p.visitorName}`, details: `Visitor pass for flat ${p.flat}${p.purpose ? `, ${p.purpose}` : ''}. Made in the Nexus AI app.`, startMs: p.validFrom, endMs: p.validUntil });
-  const copy = async () => { try { await navigator.clipboard.writeText(encodePassCode(societyId, p.id)); setNote('Code copied.'); } catch { setNote('Could not copy. Select the code and copy it by hand.'); } };
+  const copy = async () => { try { await navigator.clipboard.writeText(encodePassCode(societyId, p.id)); setNote(tr('Code copied.')); } catch { setNote(tr('Could not copy. Select the code and copy it by hand.')); } };
   const share = async () => { try { await navigator.share({ title: 'Visitor pass', text: sharePassText(societyId, p) }); } catch { /* the person closed the share sheet */ } };
   return (
-    <div className="pass-card" aria-label={`Gate pass for ${p.visitorName}`}>
-      <div className="row"><strong>Community gate pass</strong><span className="chip">{p.maxEntries > 1 ? `Repeat · ${p.maxEntries} entries` : 'Single entry'}</span></div>
-      <p className="muted small">Valid: {when(p.validFrom)} to {when(p.validUntil)}</p>
+    <div className="pass-card" aria-label={tr('Gate pass for {visitorName}', { visitorName: p.visitorName })}>
+      <div className="row"><strong>{tr('Community gate pass')}</strong><span className="chip">{p.maxEntries > 1 ? `Repeat · ${p.maxEntries} entries` : tr('Single entry')}</span></div>
+      <p className="muted small">{tr('Valid:')} {when(p.validFrom)} {tr('to')} {when(p.validUntil)}</p>
       <div className="qr">
-        {url && <img src={url} alt={`QR code for ${p.visitorName}'s pass`} width={240} height={240} />}
+        {url && <img src={url} alt={tr('QR code for {visitorName}\'s pass', { visitorName: p.visitorName })} width={240} height={240} />}
         <code className="pass-code">{p.id}</code>
-        <p className="muted small">Show this to the guard. The guard can also type the code.</p>
+        <p className="muted small">{tr('Show this to the guard. The guard can also type the code.')}</p>
       </div>
-      <div className="validity" aria-label="Pass validity">
-        <div className="row"><span className="small">Validity window</span><span className="chip ok">{left ? left.text : 'Not valid yet'}</span></div>
+      <div className="validity" aria-label={tr('Pass validity')}>
+        <div className="row"><span className="small">{tr('Validity window')}</span><span className="chip ok">{left ? left.text : tr('Not valid yet')}</span></div>
         <div className="bar" role="presentation"><div className="bar-fill" style={{ width: `${Math.round((left?.used ?? 0) * 100)}%` }} /></div>
-        <div className="row small muted"><span>From {new Date(p.validFrom).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span><span>Until {new Date(p.validUntil).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span></div>
+        <div className="row small muted"><span>{tr('From')} {new Date(p.validFrom).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span><span>{tr('Until')} {new Date(p.validUntil).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span></div>
       </div>
       <dl className="pass-facts">
-        <div><dt>Visitor</dt><dd>{p.visitorName}</dd></div>
-        <div><dt>Destination flat</dt><dd>{p.flat}</dd></div>
-        {p.visitorPhone && <div><dt>Phone</dt><dd>{p.visitorPhone}</dd></div>}
+        <div><dt>{tr('Visitor')}</dt><dd>{p.visitorName}</dd></div>
+        <div><dt>{tr('Destination flat')}</dt><dd>{p.flat}</dd></div>
+        {p.visitorPhone && <div><dt>{tr('Phone')}</dt><dd>{p.visitorPhone}</dd></div>}
       </dl>
       <div className="chips">
-        <button type="button" className="btn ghost" onClick={() => void copy()}>Copy code</button>
-        {typeof navigator !== 'undefined' && 'share' in navigator && <button type="button" className="btn" onClick={() => void share()}>Share</button>}
-        {calUrl && <a className="btn ghost" href={calUrl} target="_blank" rel="noopener noreferrer" aria-label={`Add visit of ${p.visitorName} to Google Calendar`}>Add to Google Calendar</a>}
+        <button type="button" className="btn ghost" onClick={() => void copy()}>{tr('Copy code')}</button>
+        {typeof navigator !== 'undefined' && 'share' in navigator && <button type="button" className="btn" onClick={() => void share()}>{tr('Share')}</button>}
+        {calUrl && <a className="btn ghost" href={calUrl} target="_blank" rel="noopener noreferrer" aria-label={tr('Add visit of {visitorName} to Google Calendar', { visitorName: p.visitorName })}>{tr('Add to Google Calendar')}</a>}
       </div>
       {note && <p role="status" className="muted small">{note}</p>}
     </div>
@@ -77,6 +80,7 @@ function QrCard({ societyId, p }: { societyId: string; p: Pass }) {
 }
 
 function ResidentPasses({ me }: { me: Profile }) {
+  const tr = useT();
   const now = useNow();
   const [passes, setPasses] = useState<Pass[] | null>(null);
   const [log, setLog] = useState<LogRow[] | null>(null);
@@ -103,44 +107,44 @@ function ResidentPasses({ me }: { me: Profile }) {
     if (problem) return setErr(problem);
     try {
       const id = await createPass(me, input);
-      setName(''); setPhone(''); setPurpose(''); setShown(id); setMsg(`Pass created for ${input.visitorName.trim()}. Show the QR below at the gate.`);
-    } catch { setErr('Could not create the pass. Check your connection and try again.'); }
+      setName(''); setPhone(''); setPurpose(''); setShown(id); setMsg(tr('Pass created for {v1}. Show the QR below at the gate.', { v1: input.visitorName.trim() }));
+    } catch { setErr(tr('Could not create the pass. Check your connection and try again.')); }
   };
-  const cancel = async (p: Pass) => { setErr(''); try { await cancelPass(me, p); setMsg(`Pass for ${p.visitorName} cancelled.`); } catch { setErr('Could not cancel. Try again.'); } };
+  const cancel = async (p: Pass) => { setErr(''); try { await cancelPass(me, p); setMsg(tr('Pass for {visitorName} cancelled.', { visitorName: p.visitorName })); } catch { setErr(tr('Could not cancel. Try again.')); } };
 
   return (
     <>
-      <h1>Visitor passes</h1>
+      <h1>{tr('Visitor passes')}</h1>
       {err && <p role="alert" className="form-error">{err}</p>}
       {msg && <p role="status" className="muted">{msg}</p>}
       <form className="card" onSubmit={submit} aria-labelledby="newp-h">
-        <h2 id="newp-h">New pass</h2>
-        <label className="field"><span>Visitor name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></label>
-        <label className="field"><span>Visitor phone (optional)</span><input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={20} placeholder="Only the guard and admin can see it" /></label>
-        <label className="field"><span>Purpose (optional)</span><input value={purpose} onChange={(e) => setPurpose(e.target.value)} maxLength={80} placeholder="Dinner, delivery, tutor…" /></label>
-        <label className="field"><span>Valid from</span><input type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="field"><span>Valid until</span><input type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} /></label>
-        <label className="check"><input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} /> Repeat visitor (maid, driver, tutor)</label>
-        {repeat && <label className="field"><span>Number of entries allowed</span><input value={entries} onChange={(e) => setEntries(e.target.value)} inputMode="numeric" /></label>}
-        <p className="muted small">{repeat ? 'Works many times until the end time, up to the entries you set.' : 'Works for one entry inside this time window.'} You can cancel it any time before it is used.</p>
-        <button type="submit" className="btn">Create pass</button>
+        <h2 id="newp-h">{tr('New pass')}</h2>
+        <label className="field"><span>{tr('Visitor name')}</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></label>
+        <label className="field"><span>{tr('Visitor phone (optional)')}</span><input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={20} placeholder={tr('Only the guard and admin can see it')} /></label>
+        <label className="field"><span>{tr('Purpose (optional)')}</span><input value={purpose} onChange={(e) => setPurpose(e.target.value)} maxLength={80} placeholder={tr('Dinner, delivery, tutor…')} /></label>
+        <label className="field"><span>{tr('Valid from')}</span><input type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="field"><span>{tr('Valid until')}</span><input type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} /></label>
+        <label className="check"><input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} /> {tr('Repeat visitor (maid, driver, tutor)')}</label>
+        {repeat && <label className="field"><span>{tr('Number of entries allowed')}</span><input value={entries} onChange={(e) => setEntries(e.target.value)} inputMode="numeric" /></label>}
+        <p className="muted small">{repeat ? tr('Works many times until the end time, up to the entries you set.') : tr('Works for one entry inside this time window.')} {tr('You can cancel it any time before it is used.')}</p>
+        <button type="submit" className="btn">{tr('Create pass')}</button>
       </form>
 
       <section className="card" aria-labelledby="mine-h">
-        <h2 id="mine-h">My passes</h2>
-        {passes === null && <p className="muted">Loading…</p>}
-        {passes && passes.length === 0 && <p className="muted">No passes yet.</p>}
+        <h2 id="mine-h">{tr('My passes')}</h2>
+        {passes === null && <p className="muted">{tr('Loading…')}</p>}
+        {passes && passes.length === 0 && <p className="muted">{tr('No passes yet.')}</p>}
         <ul className="plain-list">
           {passes?.map((p) => {
             const s = passStatus(p, now);
             return (
-              <li key={p.id} aria-label={`Pass for ${p.visitorName}`}>
+              <li key={p.id} aria-label={tr('Pass for {visitorName}', { visitorName: p.visitorName })}>
                 <div className="row"><strong>{p.visitorName}</strong><span className={`chip ${TONE[s]}`}>{STATUS_TEXT[s]}</span></div>
-                <span className="muted small">{p.purpose ? `${p.purpose} · ` : ''}{when(p.validFrom)} to {when(p.validUntil)} · {p.entries} of {p.maxEntries} {p.maxEntries === 1 ? 'entry' : 'entries'} used</span>
+                <span className="muted small">{p.purpose ? `${p.purpose} · ` : ''}{when(p.validFrom)} {tr('to')} {when(p.validUntil)} · {p.entries} {tr('of')} {p.maxEntries} {p.maxEntries === 1 ? tr('entry') : tr('entries')} {tr('used')}</span>
                 {(s === 'valid' || s === 'upcoming') && (
                   <div className="chips">
-                    <button type="button" className="btn ghost" onClick={() => setShown(shown === p.id ? null : p.id)}>{shown === p.id ? 'Hide QR' : 'Show QR'}</button>
-                    <button type="button" className="btn ghost" onClick={() => void cancel(p)}>Cancel pass</button>
+                    <button type="button" className="btn ghost" onClick={() => setShown(shown === p.id ? null : p.id)}>{shown === p.id ? tr('Hide QR') : tr('Show QR')}</button>
+                    <button type="button" className="btn ghost" onClick={() => void cancel(p)}>{tr('Cancel pass')}</button>
                   </div>
                 )}
                 {shown === p.id && <QrCard societyId={me.societyId} p={p} />}
@@ -151,7 +155,7 @@ function ResidentPasses({ me }: { me: Profile }) {
       </section>
 
       <section className="card" aria-labelledby="vis-h">
-        <h2 id="vis-h">Recent visits</h2>
+        <h2 id="vis-h">{tr('Recent visits')}</h2>
         <LogList rows={log} empty="No visits recorded yet." />
       </section>
     </>
@@ -159,6 +163,7 @@ function ResidentPasses({ me }: { me: Profile }) {
 }
 
 function GuardDesk({ me }: { me: Profile }) {
+  const tr = useT();
   const now = useNow();
   const [passes, setPasses] = useState<Pass[] | null>(null);
   const [log, setLog] = useState<LogRow[] | null>(null);
@@ -188,38 +193,38 @@ function GuardDesk({ me }: { me: Profile }) {
     setResult({ pass, passId: parsed.passId, reason, ok: d.ok });
     if (!d.ok) void recordDenied(me, pass, parsed.passId, reason).catch(() => undefined); // refusals are logged automatically
   };
-  const act = async (fn: () => Promise<void>, ok: string) => { setErr(''); try { await fn(); setMsg(ok); setResult(null); setCode(''); } catch { setErr('Could not save. Check your connection and try again.'); } };
+  const act = async (fn: () => Promise<void>, ok: string) => { setErr(''); try { await fn(); setMsg(ok); setResult(null); setCode(''); } catch { setErr(tr('Could not save. Check your connection and try again.')); } };
   const p = result?.pass ?? null;
 
   return (
     <>
-      <h1>Visitors</h1>
+      <h1>{tr('Visitors')}</h1>
       {err && <p role="alert" className="form-error">{err}</p>}
       {msg && <p role="status" className="muted">{msg}</p>}
       <section className="card" aria-labelledby="scan-h">
-        <h2 id="scan-h">Check a visitor pass</h2>
+        <h2 id="scan-h">{tr('Check a visitor pass')}</h2>
         <QrScanner onCode={(t) => void check(t)} />
         <form onSubmit={(e) => { e.preventDefault(); void check(code); }} className="stack">
-          <label className="field"><span>Or type the pass code</span><input value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
-          <button type="submit" className="btn ghost">Check code</button>
+          <label className="field"><span>{tr('Or type the pass code')}</span><input value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
+          <button type="submit" className="btn ghost">{tr('Check code')}</button>
         </form>
       </section>
 
       {result && (
-        <section className={`card verdict ${result.ok ? 'verdict-ok' : 'verdict-bad'}`} aria-label="Pass result" role="status">
-          <h2>{result.ok ? 'Valid pass' : 'Do not allow'}</h2>
-          {p && <p><strong>{p.visitorName}</strong> · Flat {p.flat}{p.visitorPhone ? ` · ${p.visitorPhone}` : ''}<br /><span className="muted small">{p.purpose ? `${p.purpose} · ` : ''}{when(p.validFrom)} to {when(p.validUntil)} · {p.entries} of {p.maxEntries} used · {STATUS_TEXT[passStatus(p, now)]}</span></p>}
-          {!result.ok && <p className="form-error">{result.reason}. This refusal was logged.</p>}
+        <section className={`card verdict ${result.ok ? 'verdict-ok' : 'verdict-bad'}`} aria-label={tr('Pass result')} role="status">
+          <h2>{result.ok ? tr('Valid pass') : tr('Do not allow')}</h2>
+          {p && <p><strong>{p.visitorName}</strong> {tr('· Flat')} {p.flat}{p.visitorPhone ? ` · ${p.visitorPhone}` : ''}<br /><span className="muted small">{p.purpose ? `${p.purpose} · ` : ''}{when(p.validFrom)} {tr('to')} {when(p.validUntil)} · {p.entries} {tr('of')} {p.maxEntries} {tr('used ·')} {STATUS_TEXT[passStatus(p, now)]}</span></p>}
+          {!result.ok && <p className="form-error">{result.reason}{tr('. This refusal was logged.')}</p>}
           <div className="chips">
-            {result.ok && p && <button type="button" className="btn" onClick={() => void act(() => recordEntry(me, p), `Entry recorded for ${p.visitorName}.`)}>Allow entry</button>}
-            {p && p.entries > 0 && <button type="button" className="btn ghost" onClick={() => void act(() => recordExit(me, p), `Exit recorded for ${p.visitorName}.`)}>Record exit</button>}
-            <button type="button" className="btn ghost" onClick={() => setResult(null)}>Clear</button>
+            {result.ok && p && <button type="button" className="btn" onClick={() => void act(() => recordEntry(me, p), `Entry recorded for ${p.visitorName}.`)}>{tr('Allow entry')}</button>}
+            {p && p.entries > 0 && <button type="button" className="btn ghost" onClick={() => void act(() => recordExit(me, p), `Exit recorded for ${p.visitorName}.`)}>{tr('Record exit')}</button>}
+            <button type="button" className="btn ghost" onClick={() => setResult(null)}>{tr('Clear')}</button>
           </div>
         </section>
       )}
 
       <section className="card" aria-labelledby="log-h">
-        <h2 id="log-h">Today's log</h2>
+        <h2 id="log-h">{tr('Today\'s log')}</h2>
         <LogList rows={log} empty="Nothing recorded yet." />
       </section>
     </>
@@ -227,6 +232,7 @@ function GuardDesk({ me }: { me: Profile }) {
 }
 
 function AdminView({ me }: { me: Profile }) {
+  const tr = useT();
   const now = useNow();
   const [passes, setPasses] = useState<Pass[] | null>(null);
   const [log, setLog] = useState<LogRow[] | null>(null);
@@ -238,15 +244,15 @@ function AdminView({ me }: { me: Profile }) {
   const active = passes?.filter((p) => ['valid', 'upcoming'].includes(passStatus(p, now))) ?? [];
   return (
     <>
-      <h1>Visitor log</h1>
+      <h1>{tr('Visitor log')}</h1>
       <section className="card" aria-labelledby="act-h">
-        <h2 id="act-h">Active passes ({active.length})</h2>
-        {passes === null && <p className="muted">Loading…</p>}
-        {passes && active.length === 0 && <p className="muted">No active passes.</p>}
-        <ul className="plain-list">{active.map((p) => <li key={p.id}><strong>{p.visitorName}</strong> · Flat {p.flat}<br /><span className="muted small">{when(p.validFrom)} to {when(p.validUntil)} · {p.entries} of {p.maxEntries} used</span></li>)}</ul>
+        <h2 id="act-h">{tr('Active passes (')}{active.length})</h2>
+        {passes === null && <p className="muted">{tr('Loading…')}</p>}
+        {passes && active.length === 0 && <p className="muted">{tr('No active passes.')}</p>}
+        <ul className="plain-list">{active.map((p) => <li key={p.id}><strong>{p.visitorName}</strong> {tr('· Flat')} {p.flat}<br /><span className="muted small">{when(p.validFrom)} {tr('to')} {when(p.validUntil)} · {p.entries} {tr('of')} {p.maxEntries} {tr('used')}</span></li>)}</ul>
       </section>
       <section className="card" aria-labelledby="alog-h">
-        <h2 id="alog-h">Recent visits</h2>
+        <h2 id="alog-h">{tr('Recent visits')}</h2>
         <LogList rows={log} empty="No visits recorded yet." />
       </section>
     </>
@@ -254,10 +260,11 @@ function AdminView({ me }: { me: Profile }) {
 }
 
 export function VisitorsScreen() {
+  const tr = useT();
   const me = useMe();
   if (!me) return null;
   if (me.role === 'resident') return <ResidentPasses me={me} />;
   if (me.role === 'guard') return <GuardDesk me={me} />;
   if (me.role === 'societyAdmin') return <AdminView me={me} />;
-  return <><h1>Visitors</h1><p className="muted">Visitor passes are for residents, the guard and the society admin.</p></>;
+  return <><h1>{tr('Visitors')}</h1><p className="muted">{tr('Visitor passes are for residents, the guard and the society admin.')}</p></>;
 }

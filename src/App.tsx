@@ -1,3 +1,4 @@
+import { useT } from './i18n/I18nProvider';
 import { AuditScreen } from './screens/audit/AuditScreen';
 import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
@@ -34,6 +35,7 @@ import { ManageScreen } from './screens/society/ManageScreen';
 const TwinScreen = lazy(() => import('./screens/twin/TwinScreen'));
 
 export function App() {
+  const tr = useT();
   const { role } = useRole();
   const auth = useAuthOptional();
   const live = auth?.state.phase === 'in' && auth.state.profile.status === 'active';
@@ -55,7 +57,7 @@ export function App() {
               ) : live && t.path === 'tasks' && role.id === 'facility' ? (
                 <TasksScreen />
               ) : live && ((t.path === 'sensors' && role.id === 'resident') || (t.path === 'monitor' && (role.id === 'admin' || role.id === 'super'))) ? (
-                <SensorsScreen title={t.label === 'Monitor' ? 'Monitor' : 'Sensors'} />
+                <SensorsScreen title={t.label === 'Monitor' ? tr('Monitor') : tr('Sensors')} />
               ) : live && t.path === 'gate' && role.id === 'guard' ? (
                 <GateScreen />
               ) : live && t.path === 'visitors' && role.id === 'guard' ? (
@@ -93,7 +95,7 @@ export function App() {
         {browse && (role.id === 'admin' || role.id === 'facility' || role.id === 'guard') && <Route path="/cameras" element={<CamerasScreen />} />}
         {browse && (role.id === 'admin' || role.id === 'facility') && <Route path="/gate" element={<GateScreen />} />}
         {browse && role.id !== 'super' && <Route path="/camera-phone" element={<CameraPhoneScreen />} />}
-        {browse && <Route path="/twin" element={<Suspense fallback={<p className="muted">Loading the 3D view…</p>}><TwinScreen /></Suspense>} />}
+        {browse && <Route path="/twin" element={<Suspense fallback={<p className="muted">{tr('Loading the 3D view…')}</p>}><TwinScreen /></Suspense>} />}
         {browse && <Route path="/society" element={<SocietyScreen />} />}
         {browse && role.id === 'admin' && <Route path="/society/manage" element={<ManageScreen />} />}
         {live && <Route path="/complaint/:id" element={<ComplaintDetailScreen />} />}

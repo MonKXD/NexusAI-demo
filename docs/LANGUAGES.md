@@ -18,3 +18,10 @@ Tap the globe button in the top corner of any screen (also on sign-in). It is re
 
 ## Adding or fixing a word (for a helper)
 Each language is one small file in `src/i18n/` (`hi.ts`, `gu.ts`, `mr.ts`). The left side is the exact English text, the right side is the translation. A unit test checks that all languages have the same phrases.
+
+## Phase 15b update
+- Almost every screen now passes its text through the translator: Home, complaints, sign-up, visitors, amenities, parking, payments, society, water, electricity, devices, cameras, gates, 3D view, reports and audit.
+- About 530 short labels, buttons and messages are translated to Hindi, Gujarati and Marathi. **Longer sentences, help paragraphs and a few messages are still English** (they fall back to English, so nothing is blank). Those come in a later slice.
+- Sentences with names or numbers are built from small pieces, so in a few places the word order may look odd in the translated language. A native speaker should tell me which ones to fix.
+- Still English on purpose: the fire alarm screen and fire status words, the voice commands, the welcome tour, audit action names, and anything people type themselves.
+- Not translated yet: the 3D labels drawn inside the picture, dates and money formats.

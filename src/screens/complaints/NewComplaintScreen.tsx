@@ -1,3 +1,4 @@
+import { useT } from '../../i18n/I18nProvider';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { friendlyError } from '../../auth/service';
@@ -6,6 +7,7 @@ import { CATEGORIES, type ComplaintCategory } from '../../data/types';
 import { useMe } from './shared';
 
 export function NewComplaintScreen() {
+  const tr = useT();
   const me = useMe();
   const nav = useNavigate();
   const [category, setCategory] = useState<ComplaintCategory | ''>('');
@@ -37,27 +39,27 @@ export function NewComplaintScreen() {
 
   return (
     <>
-      <p className="muted"><Link to="/complaints">← Complaints</Link></p>
-      <h1>New complaint</h1>
+      <p className="muted"><Link to="/complaints">{tr('← Complaints')}</Link></p>
+      <h1>{tr('New complaint')}</h1>
       <form onSubmit={submit} className="card form" noValidate>
-        <label className="field"><span>Category</span>
+        <label className="field"><span>{tr('Category')}</span>
           <select value={category} onChange={(e) => setCategory(e.target.value as ComplaintCategory | '')}>
-            <option value="">Choose a category</option>
+            <option value="">{tr('Choose a category')}</option>
             {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
           </select>
           {errors.category && <span role="alert" className="form-error">{errors.category}</span>}
         </label>
-        <label className="field"><span>Title</span>
-          <input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="For example: Lift in Block B is stuck" />
+        <label className="field"><span>{tr('Title')}</span>
+          <input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder={tr('For example: Lift in Block B is stuck')} />
           {errors.title && <span role="alert" className="form-error">{errors.title}</span>}
         </label>
-        <label className="field"><span>Details (optional)</span>
+        <label className="field"><span>{tr('Details (optional)')}</span>
           <textarea rows={4} value={details} onChange={(e) => setDetails(e.target.value)} />
           {errors.details && <span role="alert" className="form-error">{errors.details}</span>}
         </label>
-        <p className="muted small">Your name and flat are sent with the complaint. Photos can be added in a later update.</p>
+        <p className="muted small">{tr('Your name and flat are sent with the complaint. Photos can be added in a later update.')}</p>
         {formError && <p role="alert" className="form-error">{formError}</p>}
-        <button type="submit" className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send complaint'}</button>
+        <button type="submit" className="btn" disabled={busy}>{busy ? tr('Sending…') : tr('Send complaint')}</button>
       </form>
     </>
   );

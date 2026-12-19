@@ -1,3 +1,4 @@
+import { useT } from '../../i18n/I18nProvider';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { watchAmenities, watchCounts } from '../../amenities/service';
@@ -30,6 +31,7 @@ export default function TwinScreen() {
 const toneChip = (t: DuesTone) => (t === 'paid' ? 'ok' : t === 'overdue' ? 'bad' : t === 'due' ? 'warn' : '');
 
 function Inner({ me }: { me: Profile }) {
+  const tr = useT();
   const [blocks, setBlocks] = useState<Block[] | null>(null);
   const [flats, setFlats] = useState<Flat[] | null>(null);
   const [dir, setDir] = useState<DirEntry[]>([]);
@@ -155,13 +157,13 @@ function Inner({ me }: { me: Profile }) {
   return (
     <div className={`twin-stage${night ? ' night' : ''}`}>
       <div className="twin-view">
-        <div ref={host} className="twin-canvas" role="group" aria-label="3D view of the towers" />
-        <h1 className="twin-title">3D view</h1>
-        <div className="twin-tabs" role="tablist" aria-label="Views">
+        <div ref={host} className="twin-canvas" role="group" aria-label={tr('3D view of the towers')} />
+        <h1 className="twin-title">{tr('3D view')}</h1>
+        <div className="twin-tabs" role="tablist" aria-label={tr('Views')}>
           {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={`twin-tab${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{label}</button>)}
         </div>
-        <button type="button" className="twin-mode twin-detail" aria-pressed={light} onClick={toggleLight} title="Light mode turns off shadows and reflections so the view runs smoothly on slower devices">{light ? 'Light mode' : 'Full detail'}</button>
-        <button type="button" className="twin-mode" aria-pressed={night} onClick={() => setNight((n) => !n)}>{night ? 'Night' : 'Day'}</button>
+        <button type="button" className="twin-mode twin-detail" aria-pressed={light} onClick={toggleLight} title={tr('Light mode turns off shadows and reflections so the view runs smoothly on slower devices')}>{light ? tr('Light mode') : tr('Full detail')}</button>
+        <button type="button" className="twin-mode" aria-pressed={night} onClick={() => setNight((n) => !n)}>{night ? tr('Night') : tr('Day')}</button>
         {hover && tip && (
           <div className="twin-tip" aria-hidden="true" style={{ left: Math.min(hover.x + 16, window.innerWidth - 270), top: Math.min(hover.y + 16, window.innerHeight - 150) }}>
             <strong>{tip.title}</strong>
@@ -170,119 +172,119 @@ function Inner({ me }: { me: Profile }) {
         )}
         <button type="button" className="twin-insight" aria-expanded={insightOpen} onClick={() => setInsightOpen((o) => !o)}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7" /></svg>
-          <span>Insight</span>
+          <span>{tr('Insight')}</span>
         </button>
         {insightOpen && (
-          <section className="twin-panel twin-insight-card" aria-label="Insight">
+          <section className="twin-panel twin-insight-card" aria-label={tr('Insight')}>
             <h2>{insight.title}</h2>
-            <p className="small">{insight.towers} tower{insight.towers === 1 ? '' : 's'} · {insight.flats} flats · up to {insight.floors} floors · {insight.residents} resident{insight.residents === 1 ? '' : 's'} listed</p>
+            <p className="small">{insight.towers} {tr('tower')}{insight.towers === 1 ? '' : tr('s')} · {insight.flats} {tr('flats · up to')} {insight.floors} {tr('floors ·')} {insight.residents} {tr('resident')}{insight.residents === 1 ? '' : tr('s')} {tr('listed')}</p>
             {insight.dues && (
               <div className="chips">
-                <span className="chip ok">{insight.dues.paid} paid</span>
-                <span className="chip warn">{insight.dues.due} due</span>
-                <span className="chip bad">{insight.dues.overdue} overdue</span>
-                <span className="chip">{insight.dues.none} no bills</span>
+                <span className="chip ok">{insight.dues.paid} {tr('paid')}</span>
+                <span className="chip warn">{insight.dues.due} {tr('due')}</span>
+                <span className="chip bad">{insight.dues.overdue} {tr('overdue')}</span>
+                <span className="chip">{insight.dues.none} {tr('no bills')}</span>
               </div>
             )}
-            <p className="small muted">{selectedFlat ? `Showing ${selectedFlat.block}. Tap another flat to change it.` : 'Tap a flat to see its tower.'}</p>
+            <p className="small muted">{selectedFlat ? `Showing ${selectedFlat.block}. Tap another flat to change it.` : tr('Tap a flat to see its tower.')}</p>
           </section>
         )}
       </div>
 
       <div className="twin-left">
         {shownFac && live && (
-          <section className="twin-panel" aria-label={`Card for ${shownFac.title}`}>
-            <div className="row"><h2>{shownFac.title}</h2><span className={`chip ${live.tone === 'muted' ? '' : live.tone}`}>Live</span></div>
+          <section className="twin-panel" aria-label={tr('Card for {title}', { title: shownFac.title })}>
+            <div className="row"><h2>{shownFac.title}</h2><span className={`chip ${live.tone === 'muted' ? '' : live.tone}`}>{tr('Live')}</span></div>
             <p><strong>{live.text}</strong></p>
             {live.extra.map((x) => <p key={x} className="small muted">{x}</p>)}
             {shownFac.kind === 'tank' && isAdmin && <SourceChip s={c} />}
-            <p className="small muted">As of {clock}. {shownFac.kind === 'gate' ? 'Shows only what the gate board reported.' : 'Updates by itself while this screen is open.'}</p>
+            <p className="small muted">{tr('As of')} {clock}. {shownFac.kind === 'gate' ? tr('Shows only what the gate board reported.') : tr('Updates by itself while this screen is open.')}</p>
             {link && <Link to={link.to} className="btn ghost">{link.label}</Link>}
-            {selected && <button type="button" className="btn ghost" onClick={() => setSelected(null)}>Close card</button>}
+            {selected && <button type="button" className="btn ghost" onClick={() => setSelected(null)}>{tr('Close card')}</button>}
           </section>
         )}
 
         {card && shown && (
-          <section className="twin-panel" aria-label={`Card for ${card.title}`}>
-            <div className="row"><h2>{card.title}</h2>{card.mine && <span className="chip ok">Your flat</span>}</div>
+          <section className="twin-panel" aria-label={tr('Card for {title}', { title: card.title })}>
+            <div className="row"><h2>{card.title}</h2>{card.mine && <span className="chip ok">{tr('Your flat')}</span>}</div>
             <p className="muted">{card.subtitle}</p>
-            <p><strong>Residents:</strong> {card.residents.length ? card.residents.join(', ') : 'No resident listed yet'}</p>
-            {tone && <p><strong>Maintenance:</strong> <span className={`chip ${toneChip(tone)}`}>{TONE_LABEL[tone]}</span></p>}
-            {selected && <button type="button" className="btn ghost" onClick={() => setSelected(null)}>Close card</button>}
+            <p><strong>{tr('Residents:')}</strong> {card.residents.length ? card.residents.join(', ') : tr('No resident listed yet')}</p>
+            {tone && <p><strong>{tr('Maintenance:')}</strong> <span className={`chip ${toneChip(tone)}`}>{TONE_LABEL[tone]}</span></p>}
+            {selected && <button type="button" className="btn ghost" onClick={() => setSelected(null)}>{tr('Close card')}</button>}
           </section>
         )}
-        <section className="twin-panel" aria-label="About this view">
-          <h2>The society</h2>
-          <p className="small">{layout.towers.length} tower{layout.towers.length === 1 ? '' : 's'} · {layout.flats.length} flats</p>
-          <p className="small muted">A simple model built from the towers and flats the admin entered. It is not a real model of the buildings, and the roads, trees and grey blocks around are only decoration. Drag to turn, scroll or pinch to zoom, tap a flat or a building to open its card, or hover over it with a mouse to see its values.</p>
-          {mineId && <button type="button" className="btn ghost" onClick={() => setSelected(mineId)}>Show my flat</button>}
+        <section className="twin-panel" aria-label={tr('About this view')}>
+          <h2>{tr('The society')}</h2>
+          <p className="small">{layout.towers.length} {tr('tower')}{layout.towers.length === 1 ? '' : tr('s')} · {layout.flats.length} {tr('flats')}</p>
+          <p className="small muted">{tr('A simple model built from the towers and flats the admin entered. It is not a real model of the buildings, and the roads, trees and grey blocks around are only decoration. Drag to turn, scroll or pinch to zoom, tap a flat or a building to open its card, or hover over it with a mouse to see its values.')}</p>
+          {mineId && <button type="button" className="btn ghost" onClick={() => setSelected(mineId)}>{tr('Show my flat')}</button>}
           <details className="twin-list">
-            <summary>Pick from a list (keyboard)</summary>
-            <label className="field"><span className="small muted">Flat</span>
-              <select aria-label="Choose a flat" value={selected && !isFacilityId(selected) ? selected : ''} onChange={(e) => setSelected(e.target.value || null)}>
-                <option value="">None selected</option>
+            <summary>{tr('Pick from a list (keyboard)')}</summary>
+            <label className="field"><span className="small muted">{tr('Flat')}</span>
+              <select aria-label={tr('Choose a flat')} value={selected && !isFacilityId(selected) ? selected : ''} onChange={(e) => setSelected(e.target.value || null)}>
+                <option value="">{tr('None selected')}</option>
                 {layout.towers.map((t) => (
                   <optgroup key={t.name} label={t.name}>
-                    {[...t.flats].sort((a, b) => a.floor - b.floor || a.number.localeCompare(b.number, undefined, { numeric: true })).map((f) => <option key={f.id} value={f.id}>{f.number} (floor {f.floor})</option>)}
+                    {[...t.flats].sort((a, b) => a.floor - b.floor || a.number.localeCompare(b.number, undefined, { numeric: true })).map((f) => <option key={f.id} value={f.id}>{f.number} {tr('(floor')} {f.floor})</option>)}
                   </optgroup>
                 ))}
               </select>
             </label>
             {facilities.length > 0 && (
-              <label className="field"><span className="small muted">Facility</span>
-                <select aria-label="Choose a facility" value={isFacilityId(selected) ? selected : ''} onChange={(e) => setSelected(e.target.value || null)}>
-                  <option value="">None selected</option>
+              <label className="field"><span className="small muted">{tr('Facility')}</span>
+                <select aria-label={tr('Choose a facility')} value={isFacilityId(selected) ? selected : ''} onChange={(e) => setSelected(e.target.value || null)}>
+                  <option value="">{tr('None selected')}</option>
                   {facilities.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}
                 </select>
               </label>
             )}
           </details>
-          {empty && <p className="small" role="status">No towers or flats yet. The admin adds them in Society, then Manage.</p>}
-          {layout.emptyBlocks.length > 0 && <p className="small muted">Not drawn because they have no flats yet: {layout.emptyBlocks.join(', ')}.</p>}
+          {empty && <p className="small" role="status">{tr('No towers or flats yet. The admin adds them in Society, then Manage.')}</p>}
+          {layout.emptyBlocks.length > 0 && <p className="small muted">{tr('Not drawn because they have no flats yet:')} {layout.emptyBlocks.join(', ')}.</p>}
           {failed && <p role="alert" className="form-error">{failed}</p>}
         </section>
 
-        <section className="twin-panel" aria-label="Recent alerts">
-          <h2>Recent alerts</h2>
-          {recent.length === 0 ? <p className="small muted">{notices === null ? 'Loading…' : 'No alerts for you.'}</p> : (
+        <section className="twin-panel" aria-label={tr('Recent alerts')}>
+          <h2>{tr('Recent alerts')}</h2>
+          {recent.length === 0 ? <p className="small muted">{notices === null ? tr('Loading…') : tr('No alerts for you.')}</p> : (
             <ul className="plain-list twin-alerts">
               {recent.map((n) => <li key={n.id}><strong className="small">{n.title}</strong><span className="small muted">{n.body}</span></li>)}
             </ul>
           )}
-          <Link to="/alerts" className="small">All alerts</Link>
+          <Link to="/alerts" className="small">{tr('All alerts')}</Link>
         </section>
 
 
       </div>
 
       <div className="twin-right">
-        <div className="chips twin-key twin-panel" aria-label="Colour key">
-          {books ? (['paid', 'due', 'overdue', 'none'] as DuesTone[]).map((t) => <span key={t} className="chip"><i className="twin-dot" style={{ background: `#${TONE_COLOUR[t].toString(16).padStart(6, '0')}` }} />{TONE_LABEL[t]}</span>) : <span className="chip"><i className="twin-dot" style={{ background: `#${MINE_COLOUR.toString(16)}` }} />Your flat</span>}
+        <div className="chips twin-key twin-panel" aria-label={tr('Colour key')}>
+          {books ? (['paid', 'due', 'overdue', 'none'] as DuesTone[]).map((t) => <span key={t} className="chip"><i className="twin-dot" style={{ background: `#${TONE_COLOUR[t].toString(16).padStart(6, '0')}` }} />{TONE_LABEL[t]}</span>) : <span className="chip"><i className="twin-dot" style={{ background: `#${MINE_COLOUR.toString(16)}` }} />{tr('Your flat')}</span>}
         </div>
-        {books && <p className="twin-note small">Colours show the maintenance dues of each flat. Only the admin and accountant see them.</p>}
+        {books && <p className="twin-note small">{tr('Colours show the maintenance dues of each flat. Only the admin and accountant see them.')}</p>}
 
         {isAdmin && tab === 'home' && (
           <section className="twin-panel" aria-labelledby="live-h">
-            <div className="row"><h2 id="live-h">Society-wide live status</h2><SourceChip s={c} /></div>
+            <div className="row"><h2 id="live-h">{tr('Society-wide live status')}</h2><SourceChip s={c} /></div>
             <div className="grid2">
               <Metric c={c} label="Water tank" pick={(r) => r.tankLevel} digits={0} unit="%" />
               <Metric c={c} label="Power" pick={(r) => r.power} digits={0} unit="W" />
               <Metric c={c} label="Flow" pick={(r) => r.flowRate} digits={1} unit="L/min" />
-              <div><span className="muted small">Fire</span><strong className={`val ${fire.tone === 'alarm' ? 'tone-alarm' : fire.tone === 'offline' ? 'tone-offline small-val' : fire.tone === 'none' ? 'tone-none' : ''}`} aria-label={fire.aria}>{fire.label}</strong></div>
+              <div><span className="muted small">{tr('Fire')}</span><strong className={`val ${fire.tone === 'alarm' ? 'tone-alarm' : fire.tone === 'offline' ? 'tone-offline small-val' : fire.tone === 'none' ? 'tone-none' : ''}`} aria-label={fire.aria}>{fire.label}</strong></div>
             </div>
-            <p className="muted small">These sensors cover the whole society, not one flat. Only the admin sees them here.</p>
+            <p className="muted small">{tr('These sensors cover the whole society, not one flat. Only the admin sees them here.')}</p>
           </section>
         )}
         {isAdmin && tab === 'water' && (
-          <section className="twin-panel" aria-label="Water">
-            <div className="row"><h2>Water tank</h2><SourceChip s={c} /></div>
+          <section className="twin-panel" aria-label={tr('Water')}>
+            <div className="row"><h2>{tr('Water tank')}</h2><SourceChip s={c} /></div>
             <div className="grid2"><Metric c={c} label="Tank level" pick={(r) => r.tankLevel} digits={0} unit="%" /><Metric c={c} label="Flow" pick={(r) => r.flowRate} digits={1} unit="L/min" /></div>
             <HistoryChart me={me} field="tankLevel" label="Tank level, last 24 hours" unit="%" />
           </section>
         )}
         {isAdmin && tab === 'power' && (
-          <section className="twin-panel" aria-label="Power">
-            <div className="row"><h2>Power</h2><SourceChip s={c} /></div>
+          <section className="twin-panel" aria-label={tr('Power')}>
+            <div className="row"><h2>{tr('Power')}</h2><SourceChip s={c} /></div>
             <div className="grid2"><Metric c={c} label="Power now" pick={(r) => r.power} digits={0} unit="W" /></div>
             <HistoryChart me={me} field="power" label="Power, last 24 hours" unit="W" />
           </section>
@@ -293,8 +295,9 @@ function Inner({ me }: { me: Profile }) {
 }
 
 function HistoryChart({ me, field, label, unit }: { me: Profile; field: 'power' | 'tankLevel'; label: string; unit: string }) {
+  const tr = useT();
   const hist = useHistory(me);
-  if (hist === null) return <p className="muted small">Loading…</p>;
+  if (hist === null) return <p className="muted small">{tr('Loading…')}</p>;
   const day = Date.now() - 24 * 3_600_000;
   return <LineChart points={lineOf(hist.filter((p) => p.t >= day), field)} label={label} unit={unit} min={field === 'tankLevel' ? 0 : undefined} max={field === 'tankLevel' ? 100 : undefined} />;
 }

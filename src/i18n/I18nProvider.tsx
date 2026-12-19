@@ -3,15 +3,23 @@ import { LANGUAGES, LANG_KEY, isLang, type LangCode } from './languages';
 import { hi } from './hi';
 import { gu } from './gu';
 import { mr } from './mr';
+import { ROWS1 } from './rows1';
+import { ROWS2 } from './rows2';
+import { ROWS3 } from './rows3';
 
-const DICTS: Record<LangCode, Record<string, string>> = { en: {}, hi, gu, mr };
+const ROWS = [...ROWS1, ...ROWS2, ...ROWS3];
+const withRows = (base: Record<string, string>, col: 1 | 2 | 3) => ({ ...Object.fromEntries(ROWS.map((r) => [r[0], r[col]])), ...base });
+export const DICTS: Record<LangCode, Record<string, string>> = { en: {}, hi: withRows(hi, 1), gu: withRows(gu, 2), mr: withRows(mr, 3) };
 
 /** Looks an English phrase up in a language. A missing phrase stays English, so nothing is ever blank. */
-export function translate(lang: LangCode, text: string): string {
-  return DICTS[lang]?.[text] ?? text;
+export type Vars = Record<string, string | number | null | undefined>;
+/** A phrase may hold {names}; the translation keeps them and they are filled in here. */
+export function translate(lang: LangCode, text: string, vars?: Vars): string {
+  const out = DICTS[lang]?.[text] ?? text;
+  return vars ? out.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k] ?? '') : m)) : out;
 }
 
-interface Ctx { lang: LangCode; setLang: (l: LangCode) => void; t: (text: string) => string }
+interface Ctx { lang: LangCode; setLang: (l: LangCode) => void; t: (text: string, vars?: Vars) => string }
 const I18nCtx = createContext<Ctx | null>(null);
 
 function stored(): LangCode {
@@ -26,12 +34,12 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     document.documentElement.dir = l.dir;
   }, [lang]);
   const setLang = useCallback((l: LangCode) => { setLangState(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* not saved */ } }, []);
-  const value = useMemo<Ctx>(() => ({ lang, setLang, t: (text) => translate(lang, text) }), [lang, setLang]);
+  const value = useMemo<Ctx>(() => ({ lang, setLang, t: (text, vars) => translate(lang, text, vars) }), [lang, setLang]);
   return <I18nCtx.Provider value={value}>{children}</I18nCtx.Provider>;
 }
 
 /** Works without the provider too (unit tests, demo screens): then it returns English. */
 export function useI18n(): Ctx {
-  return useContext(I18nCtx) ?? { lang: 'en', setLang: () => {}, t: (x) => x };
+  return useContext(I18nCtx) ?? { lang: 'en', setLang: () => {}, t: (x, v) => translate('en', x, v) };
 }
 export const useT = () => useI18n().t;

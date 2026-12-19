@@ -1,3 +1,4 @@
+import { useT } from '../../i18n/I18nProvider';
 import { SourceChip } from '../../components/LiveStatusCard';
 import type { Profile } from '../../auth/types';
 import { metricText } from '../../sensors/types';
@@ -16,6 +17,7 @@ export function WaterScreen() {
 const hh = (h: number) => `${String(h % 24).padStart(2, '0')}:00`;
 
 function AlertSettings({ me, limits }: { me: Profile; limits: Limits }) {
+  const tr = useT();
   const [f, setF] = useState(() => formOf(limits));
   const [touched, setTouched] = useState(false);
   const [err, setErr] = useState('');
@@ -27,27 +29,28 @@ function AlertSettings({ me, limits }: { me: Profile; limits: Limits }) {
     const r = readAlertForm(shown, limits);
     if ('error' in r) { setErr(r.error); return; }
     setErr('');
-    try { await saveLimits(me, r.limits, WATER_KEYS); setMsg('Alert settings saved.'); setTouched(false); } catch { setErr('Could not save. Try again.'); }
+    try { await saveLimits(me, r.limits, WATER_KEYS); setMsg(tr('Alert settings saved.')); setTouched(false); } catch { setErr(tr('Could not save. Try again.')); }
   };
-  const reset = async () => { setErr(''); try { await saveLimits(me, DEFAULT_LIMITS, WATER_KEYS); setMsg('Alert settings set back to the defaults.'); setTouched(false); } catch { setErr('Could not save. Try again.'); } };
+  const reset = async () => { setErr(''); try { await saveLimits(me, DEFAULT_LIMITS, WATER_KEYS); setMsg(tr('Alert settings set back to the defaults.')); setTouched(false); } catch { setErr(tr('Could not save. Try again.')); } };
   return (
-    <form className="card" onSubmit={(e) => void save(e)} aria-label="Water alert settings">
-      <h2>Alert settings</h2>
-      <p className="muted small">Only the society admin can change these. Leave the tank levels empty to switch those alerts off.</p>
-      <label className="field"><span>Tank low alert at (%)</span><input inputMode="numeric" value={shown.tankLow} onChange={(e) => set('tankLow', e.target.value)} placeholder="Off" /></label>
-      <label className="field"><span>Tank full alert at (%)</span><input inputMode="numeric" value={shown.tankFull} onChange={(e) => set('tankFull', e.target.value)} placeholder="Off" /></label>
-      <label className="field"><span>Fast fall size (points in 10 minutes)</span><input inputMode="numeric" value={shown.drop} onChange={(e) => set('drop', e.target.value)} /></label>
-      <label className="field"><span>Night flow limit (L/min)</span><input inputMode="decimal" value={shown.flow} onChange={(e) => set('flow', e.target.value)} /></label>
-      <label className="field"><span>Quiet hours start (0 to 23)</span><input inputMode="numeric" value={shown.qStart} onChange={(e) => set('qStart', e.target.value)} /></label>
-      <label className="field"><span>Quiet hours end (1 to 24)</span><input inputMode="numeric" value={shown.qEnd} onChange={(e) => set('qEnd', e.target.value)} /></label>
+    <form className="card" onSubmit={(e) => void save(e)} aria-label={tr('Water alert settings')}>
+      <h2>{tr('Alert settings')}</h2>
+      <p className="muted small">{tr('Only the society admin can change these. Leave the tank levels empty to switch those alerts off.')}</p>
+      <label className="field"><span>{tr('Tank low alert at (%)')}</span><input inputMode="numeric" value={shown.tankLow} onChange={(e) => set('tankLow', e.target.value)} placeholder={tr('Off')} /></label>
+      <label className="field"><span>{tr('Tank full alert at (%)')}</span><input inputMode="numeric" value={shown.tankFull} onChange={(e) => set('tankFull', e.target.value)} placeholder={tr('Off')} /></label>
+      <label className="field"><span>{tr('Fast fall size (points in 10 minutes)')}</span><input inputMode="numeric" value={shown.drop} onChange={(e) => set('drop', e.target.value)} /></label>
+      <label className="field"><span>{tr('Night flow limit (L/min)')}</span><input inputMode="decimal" value={shown.flow} onChange={(e) => set('flow', e.target.value)} /></label>
+      <label className="field"><span>{tr('Quiet hours start (0 to 23)')}</span><input inputMode="numeric" value={shown.qStart} onChange={(e) => set('qStart', e.target.value)} /></label>
+      <label className="field"><span>{tr('Quiet hours end (1 to 24)')}</span><input inputMode="numeric" value={shown.qEnd} onChange={(e) => set('qEnd', e.target.value)} /></label>
       {err && <p role="alert" className="form-error">{err}</p>}
       {msg && <p role="status" className="muted">{msg}</p>}
-      <div className="chips"><button type="submit" className="btn">Save alert settings</button><button type="button" className="btn ghost" onClick={() => void reset()}>Back to defaults</button></div>
+      <div className="chips"><button type="submit" className="btn">{tr('Save alert settings')}</button><button type="button" className="btn ghost" onClick={() => void reset()}>{tr('Back to defaults')}</button></div>
     </form>
   );
 }
 
 function Inner({ me }: { me: Profile }) {
+  const tr = useT();
   const c = useCurrent();
   const hist = useHistory(me);
   const limits = useLimits(me) ?? DEFAULT_LIMITS;
@@ -59,47 +62,47 @@ function Inner({ me }: { me: Profile }) {
   const watch = c.state !== 'live' ? 'No live reading, so leak checks are not running.' : demo ? 'The readings are DEMO data, so leak alerts are switched off.' : 'Leak watch is on while this app is open.';
   return (
     <>
-      <div className="row"><h1>Water</h1><SourceChip s={c} /></div>
+      <div className="row"><h1>{tr('Water')}</h1><SourceChip s={c} /></div>
       <section className="card" aria-labelledby="tank-h">
-        <h2 id="tank-h">Water tank</h2>
+        <h2 id="tank-h">{tr('Water tank')}</h2>
         <strong className="big" aria-label={tank.aria}>{tank.text}</strong>
-        <div className="meter" role="meter" aria-label="Water tank level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={c.state === 'live' && level !== null ? level : undefined} aria-valuetext={tank.text}>
+        <div className="meter" role="meter" aria-label={tr('Water tank level')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={c.state === 'live' && level !== null ? level : undefined} aria-valuetext={tank.text}>
           <div className="meter-fill" style={{ width: c.state === 'live' && level !== null ? `${Math.min(100, Math.max(0, level))}%` : '0%' }} />
         </div>
       </section>
       <section className="card" aria-labelledby="use-h">
-        <h2 id="use-h">Flow and quality</h2>
+        <h2 id="use-h">{tr('Flow and quality')}</h2>
         <div className="grid2">
           <Metric c={c} label="Flow" pick={(r) => r.flowRate} digits={1} unit="L/min" />
           <Metric c={c} label="Total used" pick={(r) => r.totalWater} digits={0} unit="L" />
           <Metric c={c} label="Pressure" pick={(r) => r.pressure} digits={2} unit="bar" />
           <Metric c={c} label="Water clarity sensor" pick={(r) => r.turbidityVoltage} digits={2} unit="V" />
         </div>
-        <p className="muted small">The clarity value is the raw sensor voltage. It is not a drinking-water test.</p>
+        <p className="muted small">{tr('The clarity value is the raw sensor voltage. It is not a drinking-water test.')}</p>
       </section>
       <section className="card" aria-labelledby="leak-h">
-        <h2 id="leak-h">Leak watch</h2>
+        <h2 id="leak-h">{tr('Leak watch')}</h2>
         <p role="status"><strong>{watch}</strong></p>
         <ul className="plain-list small">
-          <li>The tank falls by {limits.dropPoints} points or more within about {TANK_DROP_MINUTES} minutes.</li>
-          <li>Flow stays above {limits.nightFlowLpm} L/min for about {NIGHT_FLOW_MINUTES} minutes between {hh(limits.quietStart)} and {hh(limits.quietEnd)}.</li>
-          <li>{limits.tankLowPct === null ? 'Tank low alert: off.' : `The tank is below ${limits.tankLowPct}%.`} {limits.tankFullPct === null ? 'Tank full alert: off.' : `The tank is at ${limits.tankFullPct}% or more.`}</li>
+          <li>{tr('The tank falls by')} {limits.dropPoints} {tr('points or more within about')} {TANK_DROP_MINUTES} {tr('minutes.')}</li>
+          <li>{tr('Flow stays above')} {limits.nightFlowLpm} {tr('L/min for about')} {NIGHT_FLOW_MINUTES} {tr('minutes between')} {hh(limits.quietStart)} {tr('and')} {hh(limits.quietEnd)}.</li>
+          <li>{limits.tankLowPct === null ? tr('Tank low alert: off.') : `The tank is below ${limits.tankLowPct}%.`} {limits.tankFullPct === null ? tr('Tank full alert: off.') : `The tank is at ${limits.tankFullPct}% or more.`}</li>
         </ul>
-        <p className="muted small">The admin and the facility manager get a notice. It can only be sent while someone has the app open (there is no server on the free plan), and it is a hint, not proof of a leak.</p>
+        <p className="muted small">{tr('The admin and the facility manager get a notice. It can only be sent while someone has the app open (there is no server on the free plan), and it is a hint, not proof of a leak.')}</p>
       </section>
       {me.role === 'societyAdmin' && <AlertSettings me={me} limits={limits} />}
       <section className="card" aria-labelledby="hist-h">
-        <h2 id="hist-h">Tank level, last 24 hours</h2>
-        {hist === null ? <p className="muted">Loading…</p> : <LineChart points={lineOf(last24, 'tankLevel')} label="Tank level" unit="%" min={0} max={100} />}
+        <h2 id="hist-h">{tr('Tank level, last 24 hours')}</h2>
+        {hist === null ? <p className="muted">{tr('Loading…')}</p> : <LineChart points={lineOf(last24, 'tankLevel')} label="Tank level" unit="%" min={0} max={100} />}
       </section>
       <section className="card" aria-labelledby="days-h">
-        <h2 id="days-h">Water used per day</h2>
-        {hist === null ? <p className="muted">Loading…</p> : <DayBars days={dailyUse(hist, 'totalWater', dayKey(Date.now()), 7)} label="Water used" unit="L" />}
-        <p className="muted small">Worked out from the water total counter. A day with no records shows "--".</p>
+        <h2 id="days-h">{tr('Water used per day')}</h2>
+        {hist === null ? <p className="muted">{tr('Loading…')}</p> : <DayBars days={dailyUse(hist, 'totalWater', dayKey(Date.now()), 7)} label="Water used" unit="L" />}
+        <p className="muted small">{tr('Worked out from the water total counter. A day with no records shows "--".')}</p>
       </section>
       <TankForecast hist={hist} lowPct={limits.tankLowPct} />
       <UseForecast hist={hist} field="totalWater" label="Water use is" unit="L" />
-      {(me.role === 'societyAdmin' || me.role === 'facility') && <AlertLog me={me} types={['leakAlert', 'waterAlert', 'tankSoon']} title="Water alert log" empty="No water alerts yet." />}
+      {(me.role === 'societyAdmin' || me.role === 'facility') && <AlertLog me={me} types={['leakAlert', 'waterAlert', 'tankSoon']} title={tr('Water alert log')} empty="No water alerts yet." />}
       {(me.role === 'societyAdmin' || me.role === 'facility') && <ExportCsv hist={hist} />}
     </>
   );

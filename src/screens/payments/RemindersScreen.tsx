@@ -1,3 +1,4 @@
+import { useT } from '../../i18n/I18nProvider';
 import { useEffect, useMemo, useState } from 'react';
 import type { Profile } from '../../auth/types';
 import { remindedLabel, reminderNotice, reminderRows, reminderText, residentsOfFlat, type ReminderRow } from '../../payments/reminders';
@@ -23,6 +24,7 @@ const RESULT_TEXT: Record<Result, string> = {
 };
 
 function Inner({ me }: { me: Profile }) {
+  const tr = useT();
   const [list, setList] = useState<Invoice[] | null>(null);
   const [dir, setDir] = useState<DirEntry[] | null>(null);
   const [settings, setSettings] = useState<PaymentSettings | null>(null);
@@ -102,30 +104,30 @@ function Inner({ me }: { me: Profile }) {
 
   return (
     <>
-      <h1>Reminders</h1>
-      <p className="muted small">Flats with overdue bills, or bills due in the next 3 days. A notice appears in the resident’s Alerts, and only while their app is open (there are no push notifications). Each resident gets at most one notice a day. The app never sends WhatsApp or SMS: copy the message and send it yourself. The admin can also send e-mail from their own Gmail once it is set up.</p>
+      <h1>{tr('Reminders')}</h1>
+      <p className="muted small">{tr('Flats with overdue bills, or bills due in the next 3 days. A notice appears in the resident’s Alerts, and only while their app is open (there are no push notifications). Each resident gets at most one notice a day. The app never sends WhatsApp or SMS: copy the message and send it yourself. The admin can also send e-mail from their own Gmail once it is set up.')}</p>
       {isAdmin && gmailConfigured() && (
-        <section className="card" aria-label="Gmail test">
-          <p className="small">Check the Google setup first: this sends one test e-mail to your own address ({me.email}) and no resident.</p>
-          <button type="button" className="btn ghost" disabled={busy} onClick={() => void testMail()}>Send me a test e-mail</button>
+        <section className="card" aria-label={tr('Gmail test')}>
+          <p className="small">{tr('Check the Google setup first: this sends one test e-mail to your own address (')}{me.email}{tr(') and no resident.')}</p>
+          <button type="button" className="btn ghost" disabled={busy} onClick={() => void testMail()}>{tr('Send me a test e-mail')}</button>
           {testMsg && <p role="status" className="muted small">{testMsg}</p>}
         </section>
       )}
-      {list === null && <p className="muted">Loading…</p>}
-      {list && rows.length === 0 && <p className="muted">Nobody needs a reminder right now. Bills where the resident has already sent a payment reference are left out: confirm those in Dues.</p>}
+      {list === null && <p className="muted">{tr('Loading…')}</p>}
+      {list && rows.length === 0 && <p className="muted">{tr('Nobody needs a reminder right now. Bills where the resident has already sent a payment reference are left out: confirm those in Dues.')}</p>}
       {rows.length > 0 && (
         <div className="chips">
-          <button type="button" className="btn" disabled={blocked || chosen.length === 0} onClick={() => void sendMany(chosen)}>Send notice to ticked ({chosen.length})</button>
-          <button type="button" className="btn ghost" disabled={blocked} onClick={() => void sendMany(rows)}>Send to all {rows.length}</button>
-          <button type="button" className="btn ghost" onClick={() => setPicked(picked.size === rows.length ? new Set() : new Set(rows.map((r) => r.flat)))}>{picked.size === rows.length ? 'Untick all' : 'Tick all'}</button>
+          <button type="button" className="btn" disabled={blocked || chosen.length === 0} onClick={() => void sendMany(chosen)}>{tr('Send notice to ticked (')}{chosen.length})</button>
+          <button type="button" className="btn ghost" disabled={blocked} onClick={() => void sendMany(rows)}>{tr('Send to all')} {rows.length}</button>
+          <button type="button" className="btn ghost" onClick={() => setPicked(picked.size === rows.length ? new Set() : new Set(rows.map((r) => r.flat)))}>{picked.size === rows.length ? tr('Untick all') : tr('Tick all')}</button>
         </div>
       )}
-      <ul className="plain-list" aria-label="Flats to remind">
+      <ul className="plain-list" aria-label={tr('Flats to remind')}>
         {rows.map((r) => (
           <li key={r.flat} className="card stack">
             <div className="row-between">
-              <label className="check"><input type="checkbox" checked={picked.has(r.flat)} onChange={() => toggle(r.flat)} aria-label={`Tick flat ${r.flat}`} /> <strong>Flat {r.flat}</strong></label>
-              <span className={`chip ${r.overdueTotal > 0 ? 'bad' : 'warn'}`}>{r.overdueTotal > 0 ? 'Overdue' : 'Due soon'} · {rupees(r.total)}</span>
+              <label className="check"><input type="checkbox" checked={picked.has(r.flat)} onChange={() => toggle(r.flat)} aria-label={tr('Tick flat {flat}', { flat: r.flat })} /> <strong>{tr('Flat')} {r.flat}</strong></label>
+              <span className={`chip ${r.overdueTotal > 0 ? 'bad' : 'warn'}`}>{r.overdueTotal > 0 ? tr('Overdue') : tr('Due soon')} · {rupees(r.total)}</span>
             </div>
             <ul className="small">
               {r.items.map((i) => (
@@ -133,19 +135,19 @@ function Inner({ me }: { me: Profile }) {
               ))}
             </ul>
             <div className="chips">
-              <button type="button" className="btn" disabled={blocked} onClick={() => void sendOne(r)} aria-label={`Send notice to flat ${r.flat}`}>Send notice</button>
-              <button type="button" className="btn ghost" onClick={() => void copy(r)} aria-label={`Copy message for flat ${r.flat}`}>{copied === r.flat ? 'Copied' : 'Copy message'}</button>
+              <button type="button" className="btn" disabled={blocked} onClick={() => void sendOne(r)} aria-label={tr('Send notice to flat {flat}', { flat: r.flat })}>{tr('Send notice')}</button>
+              <button type="button" className="btn ghost" onClick={() => void copy(r)} aria-label={tr('Copy message for flat {flat}', { flat: r.flat })}>{copied === r.flat ? tr('Copied') : tr('Copy message')}</button>
             </div>
             <p className="muted small">{remindedLabel(log.get(r.flat), Date.now())}</p>
             {isAdmin && (
               gmailConfigured() ? (
                 mailFor === r.flat ? (
-                  <div className="stack" role="group" aria-label={`Confirm e-mail for flat ${r.flat}`}>
-                    <p className="small">Send {emailsOf(r.flat).length} real e-mail{emailsOf(r.flat).length === 1 ? '' : 's'} from your own Gmail? Google will ask you to sign in.</p>
-                    <div className="chips"><button type="button" className="btn" disabled={busy} onClick={() => void mail(r)}>Send e-mail</button><button type="button" className="btn ghost" onClick={() => setMailFor('')}>Cancel</button></div>
+                  <div className="stack" role="group" aria-label={tr('Confirm e-mail for flat {flat}', { flat: r.flat })}>
+                    <p className="small">{tr('Send')} {emailsOf(r.flat).length} {tr('real e-mail')}{emailsOf(r.flat).length === 1 ? '' : tr('s')} {tr('from your own Gmail? Google will ask you to sign in.')}</p>
+                    <div className="chips"><button type="button" className="btn" disabled={busy} onClick={() => void mail(r)}>{tr('Send e-mail')}</button><button type="button" className="btn ghost" onClick={() => setMailFor('')}>{tr('Cancel')}</button></div>
                   </div>
-                ) : <div className="chips"><button type="button" className="btn ghost" disabled={blocked} onClick={() => setMailFor(r.flat)} aria-label={`E-mail flat ${r.flat} with Gmail`}>E-mail with Gmail</button></div>
-              ) : <p className="muted small">E-mail with Gmail: not set up yet (see docs/GOOGLE.md).</p>
+                ) : <div className="chips"><button type="button" className="btn ghost" disabled={blocked} onClick={() => setMailFor(r.flat)} aria-label={tr('E-mail flat {flat} with Gmail', { flat: r.flat })}>{tr('E-mail with Gmail')}</button></div>
+              ) : <p className="muted small">{tr('E-mail with Gmail: not set up yet (see docs/GOOGLE.md).')}</p>
             )}
             {mailMsg[r.flat] && <p role="status" className="muted small">{mailMsg[r.flat]}</p>}
             {done[r.flat] && <p role="status" className="muted small">{RESULT_TEXT[done[r.flat]]}</p>}

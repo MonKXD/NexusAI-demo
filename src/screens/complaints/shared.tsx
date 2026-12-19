@@ -1,3 +1,4 @@
+import { useT } from '../../i18n/I18nProvider';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthProvider';
 import type { Profile } from '../../auth/types';
@@ -14,12 +15,13 @@ export function StatusChip({ status }: { status: Complaint['status'] }) {
 }
 
 export function ComplaintRow({ c, showPerson }: { c: Complaint; showPerson?: boolean }) {
+  const tr = useT();
   return (
     <li>
       <Link to={`/complaint/${c.id}`} className="complaint-row">
         <span className="row">
           <strong>{c.title}</strong>
-          <span className="chips">{c.pending && <span className="chip warn">Pending</span>}<StatusChip status={c.status} /></span>
+          <span className="chips">{c.pending && <span className="chip warn">{tr('Pending')}</span>}<StatusChip status={c.status} /></span>
         </span>
         <span className="muted small">
           {CATEGORY_LABEL[c.category]} · {formatWhen(c.createdAt)}

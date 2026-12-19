@@ -1,3 +1,4 @@
+import { useT } from '../i18n/I18nProvider';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { App } from '../App';
 import { RoleProvider } from '../RoleProvider';
@@ -12,14 +13,15 @@ import { AuthProvider, useAuth } from './AuthProvider';
 import { dashboardFor } from './types';
 
 function Gate() {
+  const tr = useT();
   const { state } = useAuth();
   switch (state.phase) {
     case 'loading':
-      return <div className="boot" role="status">Loading…</div>;
+      return <div className="boot" role="status">{tr('Loading…')}</div>;
     case 'error':
-      return <NoticeScreen title="Cannot load your account" message={state.message} />;
+      return <NoticeScreen title={tr('Cannot load your account')} message={state.message} />;
     case 'noProfile':
-      return <NoticeScreen title="Account incomplete" message="Your login has no profile. Please sign out and create your account again, or ask your admin." />;
+      return <NoticeScreen title={tr('Account incomplete')} message="Your login has no profile. Please sign out and create your account again, or ask your admin." />;
     case 'out':
       return (
         <Routes>
@@ -34,7 +36,7 @@ function Gate() {
       if (profile.status === 'pending') return <WaitingScreen profile={profile} />;
       if (profile.status === 'rejected') return <RejectedScreen />;
       if (profile.role === 'device')
-        return <NoticeScreen title="Sensor device account" message="This login belongs to a sensor board. It sends readings by itself and cannot be used to open the app." />;
+        return <NoticeScreen title={tr('Sensor device account')} message="This login belongs to a sensor board. It sends readings by itself and cannot be used to open the app." />;
       // key: a changed role (for example after approval) rebuilds the dashboard
       return (
         <RoleProvider key={profile.role} initial={dashboardFor(profile.role)}>

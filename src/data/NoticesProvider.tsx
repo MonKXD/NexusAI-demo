@@ -1,3 +1,4 @@
+import { useT } from '../i18n/I18nProvider';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAuthOptional } from '../auth/AuthProvider';
 import type { Profile } from '../auth/types';
@@ -15,6 +16,7 @@ interface Ctx {
 const NoticesCtx = createContext<Ctx | null>(null);
 
 function Inner({ me, children }: { me: Profile; children: ReactNode }) {
+  const tr = useT();
   const [notices, setNotices] = useState<Notice[] | null>(null);
   const [error, setError] = useState('');
   const [fromCache, setFromCache] = useState(false);
@@ -31,7 +33,7 @@ function Inner({ me, children }: { me: Profile; children: ReactNode }) {
       data.watchNotices(
         me,
         (l, cache) => { setNotices(l); setFromCache(cache); },
-        () => { setError('Could not load notices. Check your connection.'); setNotices([]); },
+        () => { setError(tr('Could not load notices. Check your connection.')); setNotices([]); },
       ),
     [me.uid, me.role, me.societyId],
   );
