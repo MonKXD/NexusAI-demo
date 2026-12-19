@@ -1,3 +1,4 @@
+import { ErrorBoundary } from '../errorlog/ErrorBoundary';
 import { NavLink, Outlet } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Lattice } from '../components/Lattice';
@@ -39,7 +40,7 @@ export function AppShell() {
         <OfflineBanner />
         <VoiceButton />
         <Tour />
-        <Outlet />
+        <ErrorBoundary><Outlet /></ErrorBoundary>
       </main>
     </div>
   );

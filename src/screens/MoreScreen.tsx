@@ -1,3 +1,4 @@
+import { ProblemReport } from '../errorlog/ProblemReport';
 import { TOUR_EVENT } from '../tour/tour';
 import { useT } from '../i18n/I18nProvider';
 import { useState } from 'react';
@@ -62,6 +63,7 @@ export function MoreScreen() {
           <button type="button" className="btn" onClick={() => sensors.setAddress(addr)}>{t('Save address')}</button>
         </section>
       )}
+      <ProblemReport />
       {me && auth && (
         <section className="card" aria-labelledby="acct-h">
           <h2 id="acct-h">{t('Account')}</h2>
