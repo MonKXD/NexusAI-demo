@@ -16,7 +16,7 @@ Changing a complaint's **status or assignee** (by the resident, admin, facility 
 ## Limits you should know
 - **Signing in for the first time needs internet.** After that you stay signed in.
 - **Opening the app itself while offline** needs the app files on the device. The installed Android app (Phase 6) and Windows app (Phase 7) carry them; the website needs the PWA step, which comes with the hosting setup.
-- Push notifications are not available (free plan), offline or not.
+- Phone alerts when the app is closed are optional and need the free push sender (docs/PUSH.md). They do not work offline.
 - Data not yet opened on this device cannot be shown offline.
 
 ## How to test offline yourself

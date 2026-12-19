@@ -4,10 +4,13 @@ import { useSensors } from '../sensors/SensorProvider';
 import { watchCameras } from '../cameras/service';
 import { offlineCameraAlert, type Camera } from '../cameras/types';
 import { tankSoonAlert } from './forecast';
-import { raiseAlert, watchBoards, watchHistory, watchLimits, type Board } from './service';
+import { fireView } from '../sensors/types';
+import { FIRE_SLOT_MS } from '../push/fire';
+import { raiseAlert, raiseFire, watchBoards, watchHistory, watchLimits, type Board } from './service';
 import { DEFAULT_LIMITS, detectAlerts, hourBucket, offlineBoards, type HistoryPoint, type SensorAlert, type Sample } from './types';
 
 const KEEP_MS = 15 * 60_000;
+const FIRE_RAISERS = ['societyAdmin', 'facility', 'guard'];
 const WATCHERS = ['resident', 'societyAdmin', 'facility', 'maintenance', 'guard', 'accountant'];
 
 /**
@@ -74,5 +77,22 @@ export function AlertWatcher() {
     if (!last || last.t !== seen) buf.current = [...buf.current.filter((s) => now - s.t <= KEEP_MS), { t: seen, reading }];
     for (const a of detectAlerts(buf.current, now, limits)) fire(a, now);
   }, [seen, reading, limits, me?.uid]);
+
+  // Fire push (Phase 19). Only the admin's, facility manager's and guard's open apps raise it, and only from a CURRENT reading from a real
+  // (not demo) board that says fire. A missing, stale or demo reading never raises it, and never says "safe".
+  const fireSlot = useRef(-1);
+  const fireNow = !!sensors && sensors.state === 'live' && !!sensors.reading && !sensors.reading.demo && fireView(sensors).tone === 'alarm';
+  useEffect(() => {
+    if (!me || !FIRE_RAISERS.includes(me.role) || !fireNow) return;
+    const go = () => {
+      const slot = Math.floor(Date.now() / FIRE_SLOT_MS);
+      if (fireSlot.current === slot) return;
+      fireSlot.current = slot;
+      void raiseFire(me);
+    };
+    go();
+    const t = setInterval(go, 60_000); // a new 10-minute slot while the fire continues
+    return () => clearInterval(t);
+  }, [fireNow, me?.uid, me?.societyId, me?.role]);
   return null;
 }

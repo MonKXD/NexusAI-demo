@@ -3,6 +3,8 @@ import type { Profile } from '../auth/types';
 import { addAudit } from '../audit/service';
 import { commitOfflineSafe } from '../data/service';
 import { getFirebase } from '../firebase/config';
+import { FIRE_ROLES, FIRE_TEXT, fireDocId } from '../push/fire';
+import { sendPushAll } from '../push/send';
 import { CLOUD_STALE_MS } from '../sensors/types';
 import { alertDocId, limitsToDoc, parseLimits, type HistoryPoint, type Limits, type SensorAlert } from './types';
 
@@ -46,7 +48,24 @@ export async function raiseAlert(me: Profile, a: SensorAlert, now = Date.now()) 
   for (const [audience, who] of [['role:societyAdmin', 'admin'], ['role:facility', 'facility']] as const) {
     batch.set(doc(db, 'societies', me.societyId, 'notifications', alertDocId(a.type, who, now)), { audience, type: a.type, title: a.title, body: a.body, complaintId: '', by: me.uid, readBy: [], createdAt: serverTimestamp() });
   }
-  try { await batch.commit(); } catch { /* already raised this hour, or not allowed: nothing to do */ }
+  try { await batch.commit(); } catch { return; /* already raised this hour, or not allowed: nothing to do */ }
+  sendPushAll(me.societyId, [alertDocId(a.type, 'admin', now), alertDocId(a.type, 'facility', now)]); // phone alert, only if push is set up
+}
+
+/**
+ * Fire alert for every role in the society. The caller must only use a CURRENT, NON-DEMO reading that says fire.
+ * Each role's notice has an id with a 10-minute slot, so open apps do not repeat it inside the same slot.
+ */
+export async function raiseFire(me: Profile, now = Date.now()) {
+  const { db } = getFirebase();
+  const ids: string[] = [];
+  for (const role of FIRE_ROLES) {
+    const id = fireDocId(role, now);
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'societies', me.societyId, 'notifications', id), { audience: `role:${role}`, type: 'fireAlert', ...FIRE_TEXT, complaintId: '', by: me.uid, readBy: [], createdAt: serverTimestamp() });
+    try { await batch.commit(); ids.push(id); } catch { /* another open app already raised it in this slot */ }
+  }
+  sendPushAll(me.societyId, ids);
 }
 
 export interface Board { id: string; label: string; location: string; retired: boolean; lastSeen: number | null; live: boolean; demo: boolean; sends: string[]; named: boolean }

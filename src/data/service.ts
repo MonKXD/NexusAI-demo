@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import type { Profile } from '../auth/types';
 import { getFirebase } from '../firebase/config';
+import { sendPushAll } from '../push/send';
 import {
   CATEGORY_LABEL,
   STATUS_LABEL,
@@ -143,10 +144,14 @@ export async function createComplaint(me: Profile, input: NewComplaint): Promise
     updatedAt: serverTimestamp(),
   });
   const body = `${me.name}, flat ${me.flat} · ${CATEGORY_LABEL[input.category]}`;
+  const told: string[] = [];
   for (const role of ['societyAdmin', 'facility']) {
-    batch.set(doc(collection(db, 'societies', me.societyId, 'notifications')), notice(me, ref, `role:${role}`, 'complaintNew', `New complaint: ${title}`, body));
+    const n = doc(collection(db, 'societies', me.societyId, 'notifications'));
+    told.push(n.id);
+    batch.set(n, notice(me, ref, `role:${role}`, 'complaintNew', `New complaint: ${title}`, body));
   }
   await commitOfflineSafe(batch, `Your complaint "${title}" could not be sent`);
+  sendPushAll(me.societyId, told); // phone alert for the admin and facility manager (only if push is set up)
   return ref.id;
 }
 
@@ -155,13 +160,14 @@ export async function changeStatus(me: Profile, c: Complaint, status: ComplaintS
   const { db } = getFirebase();
   const batch = writeBatch(db);
   batch.update(doc(db, 'societies', c.societyId, 'complaints', c.id), { status, updatedAt: serverTimestamp() });
+  const told: string[] = [];
   if (c.createdBy !== me.uid) {
-    batch.set(
-      doc(collection(db, 'societies', c.societyId, 'notifications')),
-      notice(me, c, `uid:${c.createdBy}`, 'complaintUpdate', `Your complaint is now ${STATUS_LABEL[status].toLowerCase()}`, c.title),
-    );
+    const n = doc(collection(db, 'societies', c.societyId, 'notifications'));
+    told.push(n.id);
+    batch.set(n, notice(me, c, `uid:${c.createdBy}`, 'complaintUpdate', `Your complaint is now ${STATUS_LABEL[status].toLowerCase()}`, c.title));
   }
   await batch.commit();
+  sendPushAll(c.societyId, told);
 }
 
 /** Admin or facility manager gives the job to a person. An open complaint becomes "in progress". */
@@ -175,14 +181,16 @@ export async function assignComplaint(me: Profile, c: Complaint, to: Assignee) {
     status,
     updatedAt: serverTimestamp(),
   });
-  batch.set(doc(collection(db, 'societies', c.societyId, 'notifications')), notice(me, c, `uid:${to.uid}`, 'complaintAssigned', `New job: ${c.title}`, `Flat ${c.flat} · ${CATEGORY_LABEL[c.category]}`));
+  const job = doc(collection(db, 'societies', c.societyId, 'notifications'));
+  const told = [job.id];
+  batch.set(job, notice(me, c, `uid:${to.uid}`, 'complaintAssigned', `New job: ${c.title}`, `Flat ${c.flat} · ${CATEGORY_LABEL[c.category]}`));
   if (status !== c.status) {
-    batch.set(
-      doc(collection(db, 'societies', c.societyId, 'notifications')),
-      notice(me, c, `uid:${c.createdBy}`, 'complaintUpdate', `Your complaint is now ${STATUS_LABEL[status].toLowerCase()}`, `${c.title} · assigned to ${to.name}`),
-    );
+    const n = doc(collection(db, 'societies', c.societyId, 'notifications'));
+    told.push(n.id);
+    batch.set(n, notice(me, c, `uid:${c.createdBy}`, 'complaintUpdate', `Your complaint is now ${STATUS_LABEL[status].toLowerCase()}`, `${c.title} · assigned to ${to.name}`));
   }
   await batch.commit();
+  sendPushAll(c.societyId, told);
 }
 
 /** People a complaint can be given to. A facility manager may only pick maintenance staff (see rules). */

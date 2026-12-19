@@ -4,7 +4,7 @@
 
 ## Why it cannot be the only alarm
 - Alerts sound only while the app is open on a screen. A phone that is asleep, locked or switched off cannot ring.
-- There is no push notification yet.
+- Phone alerts (docs/PUSH.md) are optional, untested and only sent while some staff app is open. They are not a fire alarm.
 - The warning depends on Wi-Fi, the internet, Firebase and the ESP32 board all working.
 - Sensors in this project are hobby parts. They are not tested to fire-safety standards.
 

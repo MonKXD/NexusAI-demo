@@ -138,7 +138,41 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Phase 19: one record per device that turned phone alerts on. The address is only useful to the owner's push sender
+    // (it also needs the private key), but it is still limited to members of the same society.
+    match /societies/{sid}/pushSubs/{pid} {
+      allow get, list: if isMemberOf(sid);
+      allow create, update: if isMemberOf(sid)
+        && pid.matches('^' + request.auth.uid + '_[a-f0-9]{8,32}$')
+        && request.resource.data.keys().hasOnly(['uid', 'role', 'endpoint', 'p256dh', 'auth', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.role == me().role
+        && request.resource.data.endpoint is string && request.resource.data.endpoint.matches('^https://.{8,600}$')
+        && request.resource.data.p256dh is string && request.resource.data.p256dh.size() >= 80 && request.resource.data.p256dh.size() <= 100
+        && request.resource.data.auth is string && request.resource.data.auth.size() >= 20 && request.resource.data.auth.size() <= 30
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isMemberOf(sid) && pid.matches('^' + request.auth.uid + '_[a-f0-9]{8,32}$');
+    }
+
+
     match /societies/{sid}/notifications/{nid} {
+      // Phase 19: the person who wrote a notice may read it back. The push sender uses this to check it is real.
+      allow get: if isMemberOf(sid) && resource.data.by == request.auth.uid;
+
+      // Phase 19: fire push. Only staff apps (admin, facility manager, guard) raise it, from a live non-demo reading.
+      // The id carries the role and a 10-minute slot, so each role is told at most once per 10 minutes.
+      allow create: if isMemberOf(sid) && me().role in ['societyAdmin', 'facility', 'guard']
+        && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
+        && request.resource.data.type == 'fireAlert'
+        && request.resource.data.audience in ['role:societyAdmin', 'role:facility', 'role:guard', 'role:resident', 'role:maintenance', 'role:accountant']
+        && request.resource.data.complaintId == ''
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.readBy == []
+        && request.resource.data.createdAt == request.time
+        && shortText(request.resource.data.title, 120)
+        && request.resource.data.body is string && request.resource.data.body.size() <= 300
+        && nid == 'fireAlert_' + request.resource.data.audience.split(':')[1] + '_' + string(int(request.time.toMillis() / 600000));
+
       allow get, list: if isMemberOf(sid)
         && (resource.data.audience == 'uid:' + request.auth.uid || resource.data.audience == 'role:' + me().role);
 

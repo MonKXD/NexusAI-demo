@@ -241,7 +241,9 @@ describe('notifications', () => {
       await assertSucceeds(getDoc(N('admin1', 'forAdmin')));
       await assertSucceeds(getDoc(N('res1', 'forRes1')));
       await assertFails(getDoc(N('res2', 'forRes1')));
-      await assertFails(getDoc(N('res1', 'forAdmin')));
+      // Phase 19: the author can read back what they wrote (the push sender needs it); other residents still cannot.
+      await assertSucceeds(getDoc(N('res1', 'forAdmin')));
+      await assertFails(getDoc(N('res2', 'forAdmin')));
       await assertFails(getDoc(N('admin2', 'forAdmin')));
       await assertFails(getDoc(N('guard1', 'forAdmin')));
     });

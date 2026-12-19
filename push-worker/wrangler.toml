@@ -1,0 +1,12 @@
+# Nexus AI phone-alert sender (free Cloudflare Workers plan). Steps are in docs/PUSH.md.
+name = "nexus-push"
+main = "../src/push/worker/index.ts"
+compatibility_date = "2025-01-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "PASTE-YOUR-FIREBASE-PROJECT-ID"
+VAPID_PUBLIC = "PASTE-THE-PUBLIC-KEY"
+VAPID_SUBJECT = "mailto:PASTE-YOUR-EMAIL"
+# Optional: only these web addresses may call the sender, for example "https://yourapp.web.app". Empty = any (a sign-in is still required).
+ALLOWED_ORIGINS = ""
+# The private key is NOT here. Add it with:  npx wrangler secret put VAPID_PRIVATE

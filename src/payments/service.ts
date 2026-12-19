@@ -2,6 +2,7 @@ import { collection, deleteField, doc, onSnapshot, query, serverTimestamp, where
 import type { Profile } from '../auth/types';
 import { commitOfflineSafe } from '../data/service';
 import { addAudit } from '../audit/service';
+import { sendPushAll } from '../push/send';
 import { getFirebase } from '../firebase/config';
 import type { Invoice, NewBill, PaymentSettings } from './types';
 
@@ -103,6 +104,7 @@ export async function sendReminder(me: Profile, uid: string, flat: string, notic
   batch.set(doc(db, 'societies', me.societyId, 'reminderLog', `f_${flat}`), { flat, lastAt: serverTimestamp(), by: me.uid });
   try {
     await commitOfflineSafe(batch, 'The reminder could not be sent');
+    sendPushAll(me.societyId, [reminderId(uid)]); // phone alert for the resident, only if push is set up
     return true;
   } catch (e) {
     if ((e as { code?: string }).code === 'permission-denied') return false;

@@ -127,9 +127,10 @@ describe('water and power alert notices', () => {
     await assertFails(setDoc(at('res', id('leakAlert', 'admin')), n({ title: '' })));
     await assertFails(setDoc(at('res', id('leakAlert', 'admin')), n({ body: 'x'.repeat(301) })));
   });
-  it('the admin reads the alert, a resident does not', async () => {
+  it('the admin reads the alert; the resident who raised it can read it back, other people cannot', async () => {
     await assertSucceeds(setDoc(at('res', id('leakAlert', 'admin')), n()));
     await assertSucceeds(getDoc(at('admin', id('leakAlert', 'admin'))));
-    await assertFails(getDoc(at('res', id('leakAlert', 'admin'))));
+    await assertSucceeds(getDoc(at('res', id('leakAlert', 'admin')))); // Phase 19: authors read back their own notice
+    await assertFails(getDoc(at('guard', id('leakAlert', 'admin'))));
   });
 });

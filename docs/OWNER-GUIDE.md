@@ -55,7 +55,7 @@ New accounts always wait for admin approval. This table is a summary; the menu i
 - **3D view** is a simple model built from the towers and flats you entered. It is not the real buildings. The walls, roads, trees and people around it are decoration. Live status colours come from your own data.
 - **Voice commands** only open screens. They never pay, open gates or change anything. Your browser may send audio to its own speech service, so the app asks first.
 - **Not built (you deferred them)**: face sign-in and the AI assistant.
-- **Alerts** appear only while an app is open. There are no push notifications yet.
+- **Alerts** appear in the app. Phone alerts for a closed app are optional: see docs/PUSH.md (needs a free Cloudflare account). They are untested on real phones.
 
 ## 6. Every-day commands (PowerShell, in the project folder)
     npm run typecheck      check the code for mistakes

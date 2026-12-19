@@ -27,7 +27,7 @@ There is no CocoaPods step: the project uses Swift Package Manager, which Xcode 
 - Unit tests check these settings (`src/ios/config.test.ts`).
 
 ## Known iOS limits
-- **Fire alarm:** a sleeping or locked iPhone, or an app iOS has stopped, **cannot** sound the alarm. There are no push notifications yet. Keep a real, certified fire alarm.
+- **Fire alarm:** a sleeping or locked iPhone, or an app iOS has stopped, **cannot** sound the alarm. The native iPhone app has no push. Phone alerts (docs/PUSH.md) work only in Safari after Add to Home Screen. Keep a real, certified fire alarm.
 - **Voice commands:** iOS web views often do not offer speech recognition. If not, the Voice button says so and nothing else happens.
 - **Local ESP32 reading:** iOS may still block `http://192.168.4.1/readings` from the app page. If so, readings still arrive through the cloud. Not tested.
 - **Cameras and QR scan:** need the permission above and, on iOS, work only in the foreground. A phone used as a camera must stay open, on power, with the screen on.

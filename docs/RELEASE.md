@@ -17,7 +17,7 @@ Type check, 345 unit tests, 361 security-rule tests, the full browser run at pho
 - **Never tested on real hardware or networks**: ESP32 boards and firmware (the history-upload change was never compiled), the gate (no gate firmware exists), phones, the Android and Windows installers, real Firebase, real UPI apps, real Gmail, Google sign-in in the apps.
 - **Fire**: this is not a certified fire alarm. A sleeping phone or computer cannot sound it. Keep a real, certified alarm.
 - **Gate**: can hurt people. Needs a safety stop and manual override from qualified people.
-- **No push notifications**: alerts, reminders and low-tank notices appear only while an app is open.
+- **Phone alerts are optional and untested**: without the free push sender set up (docs/PUSH.md), alerts appear only while an app is open. Even with it, an open app must see the problem first.
 - **Cameras** use no relay server on the free plan, so a strict mobile network can block video. Same Wi-Fi works best.
 - **Payments are records only**; parking is marked by hand; forecasts are estimates.
 - **The Windows installer is not code-signed**, so Windows shows a warning on first run.
