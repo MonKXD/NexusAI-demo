@@ -271,11 +271,16 @@ function SuperHome({ me }: { me: Profile }) {
 export function HomeScreen() {
   const me = useMe();
   if (!me) return null;
-  switch (me.role) {
-    case 'resident': return <ResidentHome me={me} />;
-    case 'visitor': return <VisitorHome me={me} />;
-    case 'societyAdmin': return <AdminHome me={me} />;
-    case 'superAdmin': return <SuperHome me={me} />;
-    default: return <StaffHome me={me} />;
-  }
+  const home = me.role === 'resident' ? <ResidentHome me={me} />
+    : me.role === 'visitor' ? <VisitorHome me={me} />
+    : me.role === 'societyAdmin' ? <AdminHome me={me} />
+    : me.role === 'superAdmin' ? <SuperHome me={me} />
+    : <StaffHome me={me} />;
+  return me.role === 'visitor' || me.role === 'superAdmin' ? home : <><SosLink />{home}</>;
+}
+
+/** Always one tap away on Home for everyone except visitors and the super admin. */
+function SosLink() {
+  const tr = useT();
+  return <Link to="/sos" className="sos-link">{tr('SOS · Emergency')}</Link>;
 }

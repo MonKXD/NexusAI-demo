@@ -12,6 +12,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'mark-unpaid': 'Marked a bill unpaid',
   'remove-bill': 'Removed a bill',
   'create-bills': 'Created bills',
+  'emergency-numbers': 'Changed the emergency numbers',
 };
 
 export interface AuditRow { id: string; actor: string; action: string; detail: string; at: number }

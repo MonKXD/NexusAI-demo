@@ -29,6 +29,7 @@ import { HardwareScreen } from './screens/utilities/HardwareScreen';
 import { AnalyticsScreen } from './screens/reports/AnalyticsScreen';
 import { RemindersScreen } from './screens/payments/RemindersScreen';
 import { PaymentsScreen } from './screens/payments/PaymentsScreen';
+import { SosScreen } from './screens/sos/SosScreen';
 import { SocietyScreen } from './screens/society/SocietyScreen';
 import { ManageScreen } from './screens/society/ManageScreen';
 
@@ -82,6 +83,7 @@ export function App() {
         ))}
         {live && role.id === 'resident' && <Route path="/complaints/new" element={<NewComplaintScreen />} />}
         {browse && role.id !== 'guard' && <Route path="/visitors" element={<VisitorsScreen />} />}
+        {browse && <Route path="/sos" element={<SosScreen />} />}
         {browse && <Route path="/amenities" element={<AmenitiesScreen />} />}
         {browse && <Route path="/parking" element={<ParkingScreen />} />}
         {browse && (role.id === 'resident' || role.id === 'admin') && <Route path="/payments" element={<PaymentsScreen />} />}

@@ -159,6 +159,20 @@ service cloud.firestore {
       // Phase 19: the person who wrote a notice may read it back. The push sender uses this to check it is real.
       allow get: if isMemberOf(sid) && resource.data.by == request.auth.uid;
 
+      // Phase 20: SOS. Any signed-in member except a visitor tells the admin, facility manager and guard. The id carries the
+      // responder role, the person and a 2-minute slot, so pressing again inside 2 minutes is refused (no flooding).
+      allow create: if isMemberOf(sid) && me().role in ['resident', 'societyAdmin', 'facility', 'guard', 'accountant', 'maintenance']
+        && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
+        && request.resource.data.type == 'sosAlert'
+        && request.resource.data.audience in ['role:societyAdmin', 'role:facility', 'role:guard']
+        && request.resource.data.complaintId == ''
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.readBy == []
+        && request.resource.data.createdAt == request.time
+        && shortText(request.resource.data.title, 120)
+        && request.resource.data.body is string && request.resource.data.body.size() <= 300
+        && nid == 'sos_' + request.resource.data.audience.split(':')[1] + '_' + request.auth.uid + '_' + string(int(request.time.toMillis() / 120000));
+
       // Phase 19: fire push. Only staff apps (admin, facility manager, guard) raise it, from a live non-demo reading.
       // The id carries the role and a 10-minute slot, so each role is told at most once per 10 minutes.
       allow create: if isMemberOf(sid) && me().role in ['societyAdmin', 'facility', 'guard']
@@ -573,6 +587,16 @@ service cloud.firestore {
         && (!('quietStart' in request.resource.data) || (request.resource.data.quietStart is int && request.resource.data.quietEnd is int
           && request.resource.data.quietStart >= 0 && request.resource.data.quietStart <= 23 && request.resource.data.quietEnd >= 1 && request.resource.data.quietEnd <= 24
           && request.resource.data.quietStart < request.resource.data.quietEnd));
+      allow delete: if canManage(sid);
+    }
+
+    // Phase 20: the society's own emergency numbers (the national ones are built into the app). Everyone but visitors reads; the admin edits.
+    match /societies/{sid}/settings/emergency {
+      allow get: if canBrowse(sid);
+      allow create, update: if canManage(sid)
+        && request.resource.data.keys().hasOnly(['items', 'updatedBy', 'updatedAt'])
+        && request.resource.data.items is list && request.resource.data.items.size() <= 8
+        && request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedAt == request.time;
       allow delete: if canManage(sid);
     }
 
