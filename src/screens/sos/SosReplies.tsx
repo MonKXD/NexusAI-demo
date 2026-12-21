@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import type { Profile } from '../../auth/types';
 import { useT } from '../../i18n/I18nProvider';
 import { replyOnIt, resolveReply, undoReply, watchSosReplies } from '../../sos/service';
-import { REPLY_SLOTS, ROLE_WORD, SOS_ROLES, parseSosId, replyId, sosSlot, whoIsComing, type SosReply } from '../../sos/types';
+import { LocationLine } from './SosLocation';
+import { REPLY_SLOTS, ROLE_WORD, SOS_ROLES, parseSosId, replyId, sosSlot, whoIsComing, type SosLocation, type SosReply } from '../../sos/types';
 
 /** Replies of the last hour. `null` while loading. Pass null for `me` to stay off. */
 export function useSosReplies(me: Profile | null): SosReply[] | null {
@@ -33,7 +34,7 @@ export function WhoIsComing({ replies }: { replies: SosReply[] | null }) {
 }
 
 /** Under an SOS notice for staff: say "I'm on it", take it back, or mark it resolved, and see who else is on it. */
-export function ReplyBar({ me, noticeId, replies }: { me: Profile; noticeId: string; replies: SosReply[] | null }) {
+export function ReplyBar({ me, noticeId, replies, locs = null }: { me: Profile; noticeId: string; replies: SosReply[] | null; locs?: SosLocation[] | null }) {
   const t = useT();
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -57,6 +58,7 @@ export function ReplyBar({ me, noticeId, replies }: { me: Profile; noticeId: str
           <button type="button" className="btn ghost" disabled={busy} onClick={() => void act(() => undoReply(me, mine))}>{t('Take back')}</button></>}
       </div>
       {err && <p role="alert" className="form-error">{err}</p>}
+      <LocationLine me={me} noticeId={noticeId} locs={locs} />
     </div>
   );
 }

@@ -67,3 +67,31 @@ export function whoIsComing(list: SosReply[], senderUid: string, slot: number) {
 export function latestSlot(list: SosReply[]): number | null {
   return list.length ? Math.max(...list.map((r) => r.slot)) : null;
 }
+
+/** Phase 29: a location the person who pressed SOS chose to share. Kept for one hour (same window as replies), then hidden. */
+export interface SosLocation { id: string; senderUid: string; slot: number; lat: number; lng: number; accM: number; atMs: number }
+export const locId = (senderUid: string, slot: number) => `${senderUid}_${slot}`;
+export const round5 = (n: number) => Math.round(n * 1e5) / 1e5;
+/** True for a real position: latitude -90..90, longitude -180..180, accuracy 0..100000 m. */
+export function validLoc(lat: unknown, lng: unknown, accM: unknown): boolean {
+  return typeof lat === 'number' && typeof lng === 'number' && typeof accM === 'number'
+    && Number.isFinite(lat) && Number.isFinite(lng) && Number.isFinite(accM)
+    && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 && accM >= 0 && accM <= 100000;
+}
+/** Opens in the phone's map app or the browser. */
+export const mapLink = (lat: number, lng: number) => `https://www.google.com/maps?q=${round5(lat)},${round5(lng)}`;
+/** "about 25 m", "about 1.2 km". Never claims more precision than the phone reported. */
+export function accText(accM: number): string {
+  const m = Math.max(1, Math.round(accM));
+  return m >= 1000 ? `about ${(m / 1000).toFixed(1)} km` : `about ${m} m`;
+}
+/** "just now", "3 min ago". */
+export function agoText(atMs: number, now = Date.now()): string {
+  const min = Math.floor(Math.max(0, now - atMs) / 60000);
+  return min < 1 ? 'just now' : `${min} min ago`;
+}
+/** The shared location for one SOS, if there is one and it is still inside the hour. */
+export function locationFor(list: SosLocation[] | null, senderUid: string, slot: number, now = Date.now()): SosLocation | null {
+  if (sosSlot(now) - slot > REPLY_SLOTS - 1) return null;
+  return list?.find((l) => l.senderUid === senderUid && l.slot === slot) ?? null;
+}

@@ -5,7 +5,7 @@
 ## How it works
 - Home shows **SOS · Emergency** to residents and staff (not visitors, not the super admin).
 - The SOS screen lists the numbers to call (tap to dial), then a big button: **hold 2 seconds**, then you have **10 seconds to cancel** before anything is sent.
-- Sent: the society's **admin, facility manager and guard** get a notice in Alerts with your **name, flat and phone**. No location is collected. If Phone alerts (docs/PUSH.md) are set up, they also get a phone alert.
+- Sent: the society's **admin, facility manager and guard** get a notice in Alerts with your **name, flat and phone**. No location is sent with the alert itself (see Share location below). If Phone alerts (docs/PUSH.md) are set up, they also get a phone alert.
 - You can send one per 2 minutes. A second press inside that time says "SOS was NOT sent".
 - With no internet it is **not queued** (a late SOS is worse than none). It says NOT sent and tells you to call.
 - The admin adds up to 8 society numbers (guard room, hospital) on the same screen. They are kept on the device for offline viewing.
@@ -23,3 +23,13 @@
 - Replies can be given for one hour after the SOS. Only a person whose role was really sent that SOS can reply (the rules check the SOS notice exists).
 - Each reply is recorded on the Audit screen (who, when).
 - Limits: "on it" is a tap, not proof of arrival. If every staff app is closed, nobody sees the SOS to reply. The sender sees replies only while the app is open; a phone alert needs Phone alerts turned on. Untested on real phones.
+
+## Share location (Phase 29)
+
+- After an SOS is **sent**, the SOS screen asks "Share your location?" every time. The alert never waits for this. **Skip** is the default.
+- If you choose Share, the phone asks its own permission and finds your position. Only the society's admin, facility manager and guard can read it.
+- Responders see a **Show location on map** link, "about N m accuracy" and how long ago, taken straight from the phone. If you did not share, they see "Location not shared. Call them."
+- It is hidden after one hour (the same window as replies). You can tap **Stop sharing** to delete it at once.
+- Opening the map is recorded in the Audit log ("Opened a shared SOS location"). The record is best effort, so a responder is never blocked from reaching the map in an emergency.
+- Untested: GPS accuracy on real phones, indoor accuracy, and opening the link inside the Android, Windows and iOS app shells. Opening the map link sends the coordinates to the map provider (Google Maps).
+- Hidden after an hour is not the same as erased: the saved position stays in the database until you tap Stop sharing or an admin clears old data.

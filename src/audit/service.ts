@@ -17,6 +17,7 @@ export const ACTION_LABEL: Record<string, string> = {
   export: 'Saved data to a file',
   checklist: 'Move-in / move-out checklist',
   'sos-reply': 'Answered an SOS',
+  'sos-location': 'Opened a shared SOS location',
 };
 
 export interface AuditRow { id: string; actor: string; action: string; detail: string; at: number }

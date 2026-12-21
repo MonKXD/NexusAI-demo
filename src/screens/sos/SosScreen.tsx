@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom';
 import type { Profile } from '../../auth/types';
 import { useT } from '../../i18n/I18nProvider';
 import { raiseSos, saveEmergency, watchEmergency } from '../../sos/service';
-import { MAX_NUMBERS, NATIONAL, checkNumber, telHref, timings, type EmergencyNumber } from '../../sos/types';
+import { MAX_NUMBERS, NATIONAL, checkNumber, sosSlot, telHref, timings, type EmergencyNumber } from '../../sos/types';
 import { useMe } from '../complaints/shared';
 import { WhoIsComing, useSosReplies } from './SosReplies';
+import { ShareLocation } from './SosLocation';
 
 export function SosScreen() {
   const me = useMe();
@@ -23,6 +24,7 @@ function Inner({ me }: { me: Profile }) {
   const [mine, setMine] = useState<EmergencyNumber[] | null>(null);
   const all = useSosReplies(me.role === 'visitor' ? null : me);
   const replies = all && all.filter((r) => r.senderUid === me.uid);
+  const [sentSlot, setSentSlot] = useState(0);
   const holdTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => watchEmergency(me, setMine, () => setMine([])), [me.uid, me.societyId]);
   useEffect(() => () => clearTimeout(holdTimer.current), []);
@@ -38,7 +40,9 @@ function Inner({ me }: { me: Profile }) {
     if (phase !== 'countdown') return;
     if (left <= 0) {
       setPhase('sending');
-      void raiseSos(me).then((n) => { setPhase(n > 0 ? 'sent' : 'failed'); }).catch(() => setPhase('failed'));
+      const now = Date.now();
+      setSentSlot(sosSlot(now));
+      void raiseSos(me, now).then((n) => { setPhase(n > 0 ? 'sent' : 'failed'); }).catch(() => setPhase('failed'));
       return;
     }
     const id = setTimeout(() => setLeft((l) => l - 1), 1000);
@@ -96,6 +100,8 @@ function Inner({ me }: { me: Profile }) {
           </div>
         )}
       </section>
+
+      {phase === 'sent' && <ShareLocation key={sentSlot} me={me} slot={sentSlot} />}
 
       {me.role === 'societyAdmin' && mine && <Editor me={me} initial={mine} />}
     </div>

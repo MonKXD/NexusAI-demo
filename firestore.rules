@@ -1038,6 +1038,27 @@ service cloud.firestore {
       allow delete: if isMemberOf(sid) && resource.data.responderUid == request.auth.uid;
     }
 
+    // Phase 29: a location the person who pressed SOS chose to share. Only they write it (once per SOS), only responders and they read it.
+    match /societies/{sid}/sosLocations/{lid} {
+      allow get, list: if isMemberOf(sid) && (resource.data.senderUid == request.auth.uid || me().role in ['societyAdmin', 'facility', 'guard']);
+      allow create: if isMemberOf(sid)
+        && request.resource.data.keys().hasOnly(['senderUid', 'slot', 'lat', 'lng', 'accM', 'createdAt'])
+        && request.resource.data.senderUid == request.auth.uid
+        && request.resource.data.slot is int
+        && request.resource.data.slot <= int(request.time.toMillis() / 120000)
+        && request.resource.data.slot >= int(request.time.toMillis() / 120000) - 30
+        && lid == request.auth.uid + '_' + string(request.resource.data.slot)
+        && request.resource.data.lat is number && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
+        && request.resource.data.lng is number && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
+        && request.resource.data.accM is number && request.resource.data.accM >= 0 && request.resource.data.accM <= 100000
+        && request.resource.data.createdAt == request.time
+        && (exists(/databases/$(database)/documents/societies/$(sid)/notifications/$('sos_guard_' + request.auth.uid + '_' + string(request.resource.data.slot)))
+          || exists(/databases/$(database)/documents/societies/$(sid)/notifications/$('sos_facility_' + request.auth.uid + '_' + string(request.resource.data.slot)))
+          || exists(/databases/$(database)/documents/societies/$(sid)/notifications/$('sos_societyAdmin_' + request.auth.uid + '_' + string(request.resource.data.slot))));
+      allow update: if false;
+      allow delete: if isMemberOf(sid) && resource.data.senderUid == request.auth.uid;
+    }
+
     // Who did what. Append only. Admins may record any action; the accountant only the bookkeeping ones.
     match /auditLog/{id} {
       allow create: if request.resource.data.keys().hasAll(['actor', 'societyId', 'action', 'at'])
@@ -1048,7 +1069,7 @@ service cloud.firestore {
         && ((isSuper() || isSocietyAdminOf(request.resource.data.societyId))
           || (request.resource.data.action in ['mark-paid', 'mark-unpaid', 'remove-bill', 'create-bills', 'export'] && keepsBooks(request.resource.data.societyId))
           || (request.resource.data.action == 'contacts' && isFacilityOf(request.resource.data.societyId))
-          || (request.resource.data.action == 'sos-reply' && activeAs(['facility', 'guard']) && me().societyId == request.resource.data.societyId));
+          || (request.resource.data.action in ['sos-reply', 'sos-location'] && activeAs(['facility', 'guard']) && me().societyId == request.resource.data.societyId));
       allow read: if isSuper() || isSocietyAdminOf(resource.data.societyId);
       allow update, delete: if false;
     }

@@ -7,6 +7,7 @@ import { formatWhen } from '../data/types';
 import { useMe } from './complaints/shared';
 import { useT } from '../i18n/I18nProvider';
 import { ReplyBar, useSosReplies } from './sos/SosReplies';
+import { useSosLocations } from './sos/SosLocation';
 
 export function AlertsScreen() {
   const t = useT();
@@ -17,6 +18,7 @@ export function AlertsScreen() {
   const { notices, error } = ctx ?? { notices: null, error: '' };
   const hasSos = !!notices?.some((n) => n.type === 'sosAlert');
   const replies = useSosReplies(me && hasSos ? me : null);
+  const locs = useSosLocations(me && hasSos ? me : null);
 
   // Opening a notice marks it read.
   const open = (n: NonNullable<typeof notices>[number]) => { if (me && !n.readBy.includes(me.uid)) ctx?.markRead(n); };
@@ -48,7 +50,7 @@ export function AlertsScreen() {
                   </span>
                   <span className="muted small">{n.body} · {formatWhen(n.createdAt)}</span>
                 </Link>
-                {me && n.type === 'sosAlert' && <ReplyBar me={me} noticeId={n.id} replies={replies} />}
+                {me && n.type === 'sosAlert' && <ReplyBar me={me} noticeId={n.id} replies={replies} locs={locs} />}
               </li>
             );
           })}

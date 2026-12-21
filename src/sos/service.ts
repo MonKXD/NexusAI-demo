@@ -1,10 +1,10 @@
-import { collection, doc, onSnapshot, query, serverTimestamp, where, writeBatch, type Timestamp } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, setDoc, query, serverTimestamp, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import type { Profile } from '../auth/types';
 import { addAudit } from '../audit/service';
 import { commitOfflineSafe } from '../data/service';
 import { getFirebase } from '../firebase/config';
 import { sendPushAll } from '../push/send';
-import { MAX_NUMBERS, REPLY_SLOTS, SOS_ROLES, checkNumber, parseSosId, replyId, replyNotice, sosDocId, sosSlot, sosText, type EmergencyNumber, type SosReply } from './types';
+import { MAX_NUMBERS, REPLY_SLOTS, SOS_ROLES, checkNumber, locId, parseSosId, replyId, replyNotice, round5, sosDocId, sosSlot, sosText, validLoc, type EmergencyNumber, type SosLocation, type SosReply } from './types';
 
 /**
  * Tells the admin, facility manager and guard. Returns how many roles were told (0 = nothing was saved).
@@ -85,4 +85,32 @@ export async function resolveReply(me: Profile, r: Pick<SosReply, 'id'>): Promis
   batch.update(doc(getFirebase().db, 'societies', me.societyId, 'sosReplies', r.id), { status: 'resolved', updatedAt: serverTimestamp() });
   addAudit(batch, me, 'sos-reply', `${me.name} marked an SOS resolved`);
   await commitOfflineSafe(batch, 'Your reply could not be changed');
+}
+// ---- Phase 29: share location ----
+const locsCol = (sid: string) => collection(getFirebase().db, 'societies', sid, 'sosLocations');
+
+/** Saves the position the person chose to share, for the SOS pressed in `slot`. Responders read it; it is hidden after an hour. */
+export async function shareLocation(me: Profile, slot: number, lat: number, lng: number, accM: number): Promise<void> {
+  if (!validLoc(lat, lng, accM)) throw new Error('bad position');
+  await setDoc(doc(getFirebase().db, 'societies', me.societyId, 'sosLocations', locId(me.uid, slot)), { senderUid: me.uid, slot, lat: round5(lat), lng: round5(lng), accM: Math.round(accM), createdAt: serverTimestamp() });
+}
+export async function stopSharing(me: Profile, slot: number): Promise<void> {
+  await deleteDoc(doc(getFirebase().db, 'societies', me.societyId, 'sosLocations', locId(me.uid, slot)));
+}
+/** Shared locations of the last hour. Staff who get SOS alerts see all; everyone else only their own. */
+export function watchSosLocations(me: Profile, cb: (l: SosLocation[]) => void, onError: (e: Error) => void, now = Date.now()) {
+  const min = sosSlot(now) - REPLY_SLOTS;
+  const staff = (SOS_ROLES as readonly string[]).includes(me.role);
+  const q = staff ? query(locsCol(me.societyId), where('slot', '>=', min)) : query(locsCol(me.societyId), where('senderUid', '==', me.uid));
+  return onSnapshot(q, (s) => cb(s.docs.flatMap((d) => {
+    const x = d.data({ serverTimestamps: 'estimate' });
+    if (!validLoc(x.lat, x.lng, x.accM) || typeof x.slot !== 'number' || x.slot < min) return [];
+    return [{ id: d.id, senderUid: String(x.senderUid ?? ''), slot: x.slot, lat: x.lat as number, lng: x.lng as number, accM: x.accM as number, atMs: (x.createdAt as Timestamp | undefined)?.toMillis() ?? Date.now() }];
+  })), onError);
+}
+/** Records that a responder opened someone's shared location. Best effort: it never stops them from reaching the map. */
+export async function logLocationView(me: Profile): Promise<void> {
+  const batch = writeBatch(getFirebase().db);
+  addAudit(batch, me, 'sos-location', `${me.name} (${me.role}) opened a shared SOS location`);
+  await commitOfflineSafe(batch, 'The view could not be recorded');
 }

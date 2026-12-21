@@ -398,3 +398,5 @@ html[data-text='xlarge'] body { zoom: 1.3; }
 .sos-reply .row { gap: 0.5rem; flex-wrap: wrap; align-items: center; }
 .sos-coming { border-left: 4px solid var(--ok, #1a7f37); }
 :root[data-theme='dark'] .badge { color: #111; }
+.sos-loc .row { display: flex; gap: .5rem; flex-wrap: wrap; }
+.sos-locline { margin: .4rem 0 0; }
