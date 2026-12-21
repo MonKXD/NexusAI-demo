@@ -33,6 +33,7 @@ import { HelpersScreen } from './screens/helpers/HelpersScreen';
 import { ContactsScreen } from './screens/contacts/ContactsScreen';
 import { ExportScreen } from './screens/export/ExportScreen';
 import { BoardScreen } from './screens/board/BoardScreen';
+import { EventsScreen } from './screens/events/EventsScreen';
 import { SosScreen } from './screens/sos/SosScreen';
 import { SocietyScreen } from './screens/society/SocietyScreen';
 import { ManageScreen } from './screens/society/ManageScreen';
@@ -91,6 +92,7 @@ export function App() {
         {live && role.id !== 'super' && <Route path="/contacts" element={<ContactsScreen />} />}
         {browse && (role.id === 'admin' || role.id === 'accountant') && <Route path="/export" element={<ExportScreen />} />}
         {live && role.id !== 'super' && <Route path="/notices" element={<BoardScreen />} />}
+        {live && role.id !== 'super' && <Route path="/events" element={<EventsScreen />} />}
         {browse && <Route path="/sos" element={<SosScreen />} />}
         {browse && <Route path="/amenities" element={<AmenitiesScreen />} />}
         {browse && <Route path="/parking" element={<ParkingScreen />} />}

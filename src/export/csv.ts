@@ -33,8 +33,9 @@ export const isoTime = (ms: number | Date | null | undefined) => {
 export const exportName = (what: string, now: number) => `nexus-${what}-${isoDay(now)}.csv`;
 
 /** Saves text as a file in the browser. */
-export function downloadCsv(name: string, csv: string) {
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+export const downloadCsv = (name: string, csv: string) => downloadFile(name, csv, 'text/csv;charset=utf-8');
+export function downloadFile(name: string, text: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
   a.href = url; a.download = name;
   document.body.appendChild(a); a.click(); a.remove();

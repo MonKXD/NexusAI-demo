@@ -159,11 +159,15 @@ service cloud.firestore {
       // Phase 19: the person who wrote a notice may read it back. The push sender uses this to check it is real.
       allow get: if isMemberOf(sid) && resource.data.by == request.auth.uid;
 
+      // NOTE: every `allow create` below is tried for each new notice, and Firestore stops at 1000 expressions per request. So each block
+      // starts with its cheap `type ==` test (a block that does not match then costs almost nothing). Keep that order when adding a type;
+      // when the budget gets tight, move new types to their own collection instead of adding more blocks here.
+
       // Phase 21: the guard tells a resident their helper arrived. It must point at a helper log row the same write creates,
       // an 'in' row for that resident's helper.
-      allow create: if isGuardOf(sid)
+      allow create: if request.resource.data.type == 'helperArrival'
+        && isGuardOf(sid)
         && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
-        && request.resource.data.type == 'helperArrival'
         && request.resource.data.by == request.auth.uid
         && request.resource.data.readBy == []
         && request.resource.data.createdAt == request.time
@@ -174,10 +178,24 @@ service cloud.firestore {
         && getAfter(helperLogPath(sid, request.resource.data.complaintId)).data.result == 'in'
         && request.resource.data.audience == 'uid:' + getAfter(helperLogPath(sid, request.resource.data.complaintId)).data.owner;
 
-      // Phase 24: a phone alert for a board notice. Written in the same batch as the notice, for the roles the notice is meant for.
-      allow create: if (canManage(sid) || isFacilityOf(sid))
+      // Phase 25: a phone alert for a new event, written in the same batch as the event.
+      allow create: if request.resource.data.type == 'eventNew'
+        && (canManage(sid) || isFacilityOf(sid))
         && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
-        && request.resource.data.type == 'societyNotice'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.readBy == []
+        && request.resource.data.createdAt == request.time
+        && shortText(request.resource.data.title, 120)
+        && request.resource.data.body is string && request.resource.data.body.size() <= 300
+        && request.resource.data.complaintId is string && request.resource.data.complaintId.size() > 0 && request.resource.data.complaintId.size() <= 40
+        && request.resource.data.audience in ['role:resident', 'role:guard', 'role:facility', 'role:accountant', 'role:maintenance', 'role:societyAdmin']
+        && existsAfter(eventPath(sid, request.resource.data.complaintId))
+        && getAfter(eventPath(sid, request.resource.data.complaintId)).data.createdBy == request.auth.uid;
+
+      // Phase 24: a phone alert for a board notice. Written in the same batch as the notice, for the roles the notice is meant for.
+      allow create: if request.resource.data.type == 'societyNotice'
+        && (canManage(sid) || isFacilityOf(sid))
+        && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
         && request.resource.data.by == request.auth.uid
         && request.resource.data.readBy == []
         && request.resource.data.createdAt == request.time
@@ -191,9 +209,9 @@ service cloud.firestore {
 
       // Phase 20: SOS. Any signed-in member except a visitor tells the admin, facility manager and guard. The id carries the
       // responder role, the person and a 2-minute slot, so pressing again inside 2 minutes is refused (no flooding).
-      allow create: if isMemberOf(sid) && me().role in ['resident', 'societyAdmin', 'facility', 'guard', 'accountant', 'maintenance']
+      allow create: if request.resource.data.type == 'sosAlert'
+        && isMemberOf(sid) && me().role in ['resident', 'societyAdmin', 'facility', 'guard', 'accountant', 'maintenance']
         && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
-        && request.resource.data.type == 'sosAlert'
         && request.resource.data.audience in ['role:societyAdmin', 'role:facility', 'role:guard']
         && request.resource.data.complaintId == ''
         && request.resource.data.by == request.auth.uid
@@ -205,9 +223,9 @@ service cloud.firestore {
 
       // Phase 19: fire push. Only staff apps (admin, facility manager, guard) raise it, from a live non-demo reading.
       // The id carries the role and a 10-minute slot, so each role is told at most once per 10 minutes.
-      allow create: if isMemberOf(sid) && me().role in ['societyAdmin', 'facility', 'guard']
+      allow create: if request.resource.data.type == 'fireAlert'
+        && isMemberOf(sid) && me().role in ['societyAdmin', 'facility', 'guard']
         && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
-        && request.resource.data.type == 'fireAlert'
         && request.resource.data.audience in ['role:societyAdmin', 'role:facility', 'role:guard', 'role:resident', 'role:maintenance', 'role:accountant']
         && request.resource.data.complaintId == ''
         && request.resource.data.by == request.auth.uid
@@ -247,9 +265,9 @@ service cloud.firestore {
 
       // Water and power alerts raised by an open app. The id carries the hour, so there is at most one notice per
       // kind and audience per hour, and the second writer's attempt is refused. Only the admin and facility manager are told.
-      allow create: if isMemberOf(sid) && me().role in ['resident', 'societyAdmin', 'facility', 'maintenance', 'guard', 'accountant']
+      allow create: if request.resource.data.type in ['leakAlert', 'powerAlert', 'waterAlert', 'deviceAlert', 'cameraAlert', 'motionAlert', 'tankSoon']
+        && isMemberOf(sid) && me().role in ['resident', 'societyAdmin', 'facility', 'maintenance', 'guard', 'accountant']
         && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
-        && request.resource.data.type in ['leakAlert', 'powerAlert', 'waterAlert', 'deviceAlert', 'cameraAlert', 'motionAlert', 'tankSoon']
         && request.resource.data.complaintId == ''
         && request.resource.data.by == request.auth.uid
         && request.resource.data.readBy == []
@@ -261,9 +279,9 @@ service cloud.firestore {
 
       // Payment reminders (Phase 11a). The admin or accountant tells one resident about unpaid bills. The id carries
       // the resident and the day, so a resident gets at most one reminder a day and a second attempt is refused.
-      allow create: if isMemberOf(sid) && me().role in ['societyAdmin', 'accountant']
+      allow create: if request.resource.data.type == 'paymentReminder'
+        && isMemberOf(sid) && me().role in ['societyAdmin', 'accountant']
         && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
-        && request.resource.data.type == 'paymentReminder'
         && request.resource.data.complaintId == ''
         && request.resource.data.by == request.auth.uid
         && request.resource.data.readBy == []
@@ -705,6 +723,52 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'body', 'audience', 'startDay', 'endDay', 'pinned', 'urgent'])
         && noticeOk(request.resource.data);
       allow delete: if canManage(sid);
+    }
+
+    // Phase 25: events calendar. Admin and facility manager create and edit; the admin deletes. Everyone active reads.
+    // "Going" is one document per person per event, and the event's goingCount changes by exactly one in the same write
+    // (both sides are checked), so the number cannot drift and a limited event cannot be overbooked.
+    function eventPath(sid, id) { return /databases/$(database)/documents/societies/$(sid)/events/$(id); }
+    function rsvpPath(sid, id) { return /databases/$(database)/documents/societies/$(sid)/eventRsvps/$(id); }
+    function eventOk(d) {
+      return shortText(d.title, 80) && d.description is string && d.description.size() <= 600 && d.place is string && d.place.size() <= 80
+        && d.type in ['festival', 'meeting', 'maintenance', 'sports', 'other']
+        && d.day is string && d.day.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && d.start is string && d.start.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') && d.end is string && d.end.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') && d.start < d.end
+        && d.limit is int && d.limit >= 0 && d.limit <= 1000;
+    }
+    match /societies/{sid}/events/{eid} {
+      allow get, list: if isMemberOf(sid);
+      allow create: if (canManage(sid) || isFacilityOf(sid))
+        && request.resource.data.keys().hasOnly(['title', 'description', 'place', 'type', 'day', 'start', 'end', 'limit', 'goingCount', 'createdBy', 'createdByName', 'createdAt'])
+        && request.resource.data.keys().hasAll(['title', 'description', 'place', 'type', 'day', 'start', 'end', 'limit', 'goingCount', 'createdBy', 'createdByName', 'createdAt'])
+        && eventOk(request.resource.data) && request.resource.data.goingCount == 0
+        && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdByName == me().name && request.resource.data.createdAt == request.time;
+      allow update: if
+        ((canManage(sid) || isFacilityOf(sid))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'description', 'place', 'type', 'day', 'start', 'end', 'limit'])
+          && eventOk(request.resource.data) && (request.resource.data.limit == 0 || request.resource.data.limit >= resource.data.goingCount))
+        || (isMemberOf(sid) && me().role != 'visitor'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['goingCount'])
+          && request.resource.data.goingCount is int && request.resource.data.goingCount >= 0
+          && (resource.data.limit == 0 || request.resource.data.goingCount <= resource.data.limit)
+          && request.resource.data.goingCount == resource.data.goingCount
+            + (existsAfter(rsvpPath(sid, eid + '_' + request.auth.uid)) ? 1 : 0)
+            - (exists(rsvpPath(sid, eid + '_' + request.auth.uid)) ? 1 : 0));
+      allow delete: if canManage(sid);
+    }
+    match /societies/{sid}/eventRsvps/{rid} {
+      allow get, list: if canManage(sid) || isFacilityOf(sid) || (isMemberOf(sid) && resource.data.uid == request.auth.uid);
+      allow create: if isMemberOf(sid) && me().role != 'visitor'
+        && request.resource.data.keys().hasOnly(['eventId', 'uid', 'name', 'flat', 'at'])
+        && request.resource.data.uid == request.auth.uid && request.resource.data.name == me().name && request.resource.data.flat == me().flat
+        && request.resource.data.at == request.time
+        && request.resource.data.eventId is string && rid == request.resource.data.eventId + '_' + request.auth.uid
+        && exists(eventPath(sid, request.resource.data.eventId))
+        && getAfter(eventPath(sid, request.resource.data.eventId)).data.goingCount == get(eventPath(sid, request.resource.data.eventId)).data.goingCount + 1;
+      allow delete: if isMemberOf(sid) && resource.data.uid == request.auth.uid
+        && getAfter(eventPath(sid, resource.data.eventId)).data.goingCount == get(eventPath(sid, resource.data.eventId)).data.goingCount - 1;
+      allow update: if false;
     }
 
     // Phase 22: contacts directory (doctors, plumbers, hospitals). Every active member of the society reads it, visitors included.
