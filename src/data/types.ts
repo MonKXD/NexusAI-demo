@@ -39,7 +39,7 @@ export interface Complaint {
   pending: boolean;
 }
 
-export type NoticeType = 'complaintNew' | 'complaintUpdate' | 'complaintAssigned' | 'leakAlert' | 'powerAlert' | 'waterAlert' | 'deviceAlert' | 'cameraAlert' | 'motionAlert' | 'paymentReminder' | 'tankSoon' | 'fireAlert' | 'sosAlert' | 'helperArrival' | 'societyNotice' | 'eventNew';
+export type NoticeType = 'complaintNew' | 'complaintUpdate' | 'complaintAssigned' | 'leakAlert' | 'powerAlert' | 'waterAlert' | 'deviceAlert' | 'cameraAlert' | 'motionAlert' | 'paymentReminder' | 'tankSoon' | 'fireAlert' | 'sosAlert' | 'helperArrival' | 'societyNotice' | 'eventNew' | 'sosReply';
 
 export interface Notice {
   id: string;
@@ -48,6 +48,8 @@ export interface Notice {
   body: string;
   complaintId: string;
   readBy: string[];
+  /** Who wrote it (the person who pressed SOS, for an SOS notice). */
+  by?: string;
   createdAt: Date | null;
 }
 

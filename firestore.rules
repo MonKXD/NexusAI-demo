@@ -207,6 +207,21 @@ service cloud.firestore {
         && getAfter(noticePath(sid, request.resource.data.complaintId)).data.audience in ['all', request.resource.data.audience.split(':')[1]]
         && getAfter(noticePath(sid, request.resource.data.complaintId)).data.createdBy == request.auth.uid;
 
+      // Phase 28: the person who pressed SOS is told who is on it. Written in the same batch as the responder's reply record.
+      allow create: if request.resource.data.type == 'sosReply'
+        && isMemberOf(sid) && me().role in ['societyAdmin', 'facility', 'guard']
+        && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.readBy == []
+        && request.resource.data.createdAt == request.time
+        && shortText(request.resource.data.title, 120)
+        && request.resource.data.body is string && request.resource.data.body.size() <= 300
+        && shortText(request.resource.data.complaintId, 120)
+        && nid == 'sosreply_' + request.resource.data.complaintId
+        && existsAfter(sosReplyPath(sid, request.resource.data.complaintId))
+        && getAfter(sosReplyPath(sid, request.resource.data.complaintId)).data.responderUid == request.auth.uid
+        && request.resource.data.audience == 'uid:' + getAfter(sosReplyPath(sid, request.resource.data.complaintId)).data.senderUid;
+
       // Phase 20: SOS. Any signed-in member except a visitor tells the admin, facility manager and guard. The id carries the
       // responder role, the person and a 2-minute slot, so pressing again inside 2 minutes is refused (no flooding).
       allow create: if request.resource.data.type == 'sosAlert'
@@ -996,6 +1011,33 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Phase 28: SOS replies. A responder (admin, facility manager, guard) says "I'm on it" for an SOS that really reached their role
+    // (the SOS notice for their role must exist), and may take it back or mark it resolved. The person who pressed SOS reads them.
+    function sosReplyPath(sid, id) { return /databases/$(database)/documents/societies/$(sid)/sosReplies/$(id); }
+    match /societies/{sid}/sosReplies/{rid} {
+      allow get, list: if isMemberOf(sid) && (resource.data.senderUid == request.auth.uid || me().role in ['societyAdmin', 'facility', 'guard']);
+      allow create: if isMemberOf(sid) && me().role in ['societyAdmin', 'facility', 'guard']
+        && request.resource.data.keys().hasOnly(['senderUid', 'slot', 'responderUid', 'responderName', 'responderRole', 'status', 'createdAt', 'updatedAt'])
+        && request.resource.data.responderUid == request.auth.uid
+        && request.resource.data.responderRole == me().role
+        && request.resource.data.responderName == me().name
+        && request.resource.data.status == 'onit'
+        && shortText(request.resource.data.senderUid, 40)
+        && request.resource.data.slot is int
+        && request.resource.data.slot <= int(request.time.toMillis() / 120000)
+        && request.resource.data.slot >= int(request.time.toMillis() / 120000) - 30
+        && rid == request.resource.data.senderUid + '_' + string(request.resource.data.slot) + '_' + request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && exists(/databases/$(database)/documents/societies/$(sid)/notifications/$('sos_' + me().role + '_' + request.resource.data.senderUid + '_' + string(request.resource.data.slot)));
+      allow update: if isMemberOf(sid) && me().role in ['societyAdmin', 'facility', 'guard']
+        && resource.data.responderUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status in ['onit', 'resolved']
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isMemberOf(sid) && resource.data.responderUid == request.auth.uid;
+    }
+
     // Who did what. Append only. Admins may record any action; the accountant only the bookkeeping ones.
     match /auditLog/{id} {
       allow create: if request.resource.data.keys().hasAll(['actor', 'societyId', 'action', 'at'])
@@ -1005,7 +1047,8 @@ service cloud.firestore {
         && (!('detail' in request.resource.data) || (request.resource.data.detail is string && request.resource.data.detail.size() <= 200))
         && ((isSuper() || isSocietyAdminOf(request.resource.data.societyId))
           || (request.resource.data.action in ['mark-paid', 'mark-unpaid', 'remove-bill', 'create-bills', 'export'] && keepsBooks(request.resource.data.societyId))
-          || (request.resource.data.action == 'contacts' && isFacilityOf(request.resource.data.societyId)));
+          || (request.resource.data.action == 'contacts' && isFacilityOf(request.resource.data.societyId))
+          || (request.resource.data.action == 'sos-reply' && activeAs(['facility', 'guard']) && me().societyId == request.resource.data.societyId));
       allow read: if isSuper() || isSocietyAdminOf(resource.data.societyId);
       allow update, delete: if false;
     }

@@ -1,10 +1,10 @@
-import { doc, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, serverTimestamp, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import type { Profile } from '../auth/types';
 import { addAudit } from '../audit/service';
 import { commitOfflineSafe } from '../data/service';
 import { getFirebase } from '../firebase/config';
 import { sendPushAll } from '../push/send';
-import { MAX_NUMBERS, SOS_ROLES, checkNumber, sosDocId, sosText, type EmergencyNumber } from './types';
+import { MAX_NUMBERS, REPLY_SLOTS, SOS_ROLES, checkNumber, parseSosId, replyId, replyNotice, sosDocId, sosSlot, sosText, type EmergencyNumber, type SosReply } from './types';
 
 /**
  * Tells the admin, facility manager and guard. Returns how many roles were told (0 = nothing was saved).
@@ -41,4 +41,48 @@ export async function saveEmergency(me: Profile, items: EmergencyNumber[]) {
   batch.set(doc(getFirebase().db, 'societies', me.societyId, 'settings', 'emergency'), { items: items.slice(0, MAX_NUMBERS).map((i) => ({ label: i.label.trim(), phone: i.phone.trim() })), updatedBy: me.uid, updatedAt: serverTimestamp() });
   addAudit(batch, me, 'emergency-numbers', `${items.length} society emergency number${items.length === 1 ? '' : 's'} saved`);
   await commitOfflineSafe(batch, 'The emergency numbers could not be saved');
+}
+
+// ---- Phase 28: replies ----
+const repliesCol = (sid: string) => collection(getFirebase().db, 'societies', sid, 'sosReplies');
+
+/** The replies of the last hour. The person who pressed SOS sees only their own; staff who get SOS alerts see all. */
+export function watchSosReplies(me: Profile, cb: (l: SosReply[]) => void, onError: (e: Error) => void, now = Date.now()) {
+  const min = sosSlot(now) - REPLY_SLOTS;
+  const staff = (SOS_ROLES as readonly string[]).includes(me.role);
+  const q = staff ? query(repliesCol(me.societyId), where('slot', '>=', min)) : query(repliesCol(me.societyId), where('senderUid', '==', me.uid));
+  return onSnapshot(q, (s) => cb(s.docs.map((d) => {
+    const x = d.data({ serverTimestamps: 'estimate' });
+    return { id: d.id, senderUid: String(x.senderUid ?? ''), slot: Number(x.slot ?? 0), responderUid: String(x.responderUid ?? ''), responderName: String(x.responderName ?? ''), responderRole: String(x.responderRole ?? ''), status: x.status === 'resolved' ? 'resolved' as const : 'onit' as const, updatedAtMs: (x.updatedAt as Timestamp | undefined)?.toMillis() ?? 0 };
+  }).filter((r) => r.slot >= min)), onError);
+}
+
+/** "I'm on it": saves the reply, tells the person who pressed SOS, and records it, all in one write. */
+export async function replyOnIt(me: Profile, noticeId: string): Promise<void> {
+  const p = parseSosId(noticeId);
+  if (!p || p.role !== me.role) throw new Error('not an SOS for you');
+  const { db } = getFirebase();
+  const id = replyId(p.senderUid, p.slot, me.uid);
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'societies', me.societyId, 'sosReplies', id), { senderUid: p.senderUid, slot: p.slot, responderUid: me.uid, responderName: me.name, responderRole: me.role, status: 'onit', createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  const nid = `sosreply_${id}`;
+  const n = replyNotice({ responderName: me.name, responderRole: me.role });
+  batch.set(doc(db, 'societies', me.societyId, 'notifications', nid), { audience: `uid:${p.senderUid}`, type: 'sosReply', ...n, complaintId: id, by: me.uid, readBy: [], createdAt: serverTimestamp() });
+  addAudit(batch, me, 'sos-reply', `${me.name} (${me.role}) is on an SOS`);
+  await commitOfflineSafe(batch, 'Your reply could not be saved');
+  sendPushAll(me.societyId, [nid]);
+}
+
+export async function undoReply(me: Profile, r: Pick<SosReply, 'id'>): Promise<void> {
+  const batch = writeBatch(getFirebase().db);
+  batch.delete(doc(getFirebase().db, 'societies', me.societyId, 'sosReplies', r.id));
+  addAudit(batch, me, 'sos-reply', `${me.name} took back an SOS reply`);
+  await commitOfflineSafe(batch, 'Your reply could not be changed');
+}
+
+export async function resolveReply(me: Profile, r: Pick<SosReply, 'id'>): Promise<void> {
+  const batch = writeBatch(getFirebase().db);
+  batch.update(doc(getFirebase().db, 'societies', me.societyId, 'sosReplies', r.id), { status: 'resolved', updatedAt: serverTimestamp() });
+  addAudit(batch, me, 'sos-reply', `${me.name} marked an SOS resolved`);
+  await commitOfflineSafe(batch, 'Your reply could not be changed');
 }

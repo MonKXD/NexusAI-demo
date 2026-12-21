@@ -222,6 +222,7 @@ export function watchNotices(me: Profile, cb: (l: Notice[], fromCache: boolean) 
             body: String(d.data().body ?? ''),
             complaintId: String(d.data().complaintId ?? ''),
             readBy: (d.data().readBy as string[]) ?? [],
+            by: typeof d.data().by === 'string' ? (d.data().by as string) : undefined,
             createdAt: when(d.data({ serverTimestamps: 'estimate' }).createdAt),
           }))
           .sort(byNewest),

@@ -5,6 +5,7 @@ import { useT } from '../../i18n/I18nProvider';
 import { raiseSos, saveEmergency, watchEmergency } from '../../sos/service';
 import { MAX_NUMBERS, NATIONAL, checkNumber, telHref, timings, type EmergencyNumber } from '../../sos/types';
 import { useMe } from '../complaints/shared';
+import { WhoIsComing, useSosReplies } from './SosReplies';
 
 export function SosScreen() {
   const me = useMe();
@@ -20,6 +21,8 @@ function Inner({ me }: { me: Profile }) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [left, setLeft] = useState(tm.cancel);
   const [mine, setMine] = useState<EmergencyNumber[] | null>(null);
+  const all = useSosReplies(me.role === 'visitor' ? null : me);
+  const replies = all && all.filter((r) => r.senderUid === me.uid);
   const holdTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => watchEmergency(me, setMine, () => setMine([])), [me.uid, me.societyId]);
   useEffect(() => () => clearTimeout(holdTimer.current), []);
@@ -57,6 +60,8 @@ function Inner({ me }: { me: Profile }) {
         {mine === null && <p className="muted small">{t('Loading your society\'s numbers…')}</p>}
       </section>
 
+      <WhoIsComing replies={replies} />
+
       <section className="card" aria-labelledby="sos-btn-h">
         <h2 id="sos-btn-h">{t('Alert my society')}</h2>
         {phase === 'idle' || phase === 'holding' ? (
@@ -80,7 +85,7 @@ function Inner({ me }: { me: Profile }) {
         {phase === 'sending' && <p role="status">{t('Sending…')}</p>}
         {phase === 'sent' && (
           <div role="status" className="sos-done">
-            <p><strong>{t('SOS sent to your society\'s admin, facility manager and guard.')}</strong> {t('Nobody has confirmed they saw it yet. Keep calling the numbers above if you are in danger.')}</p>
+            <p><strong>{t('SOS sent to your society\'s admin, facility manager and guard.')}</strong> {!replies?.length && t('Nobody has confirmed they saw it yet. Keep calling the numbers above if you are in danger.')}</p>
             <button type="button" className="btn ghost" onClick={() => setPhase('idle')}>{t('Done')}</button>
           </div>
         )}

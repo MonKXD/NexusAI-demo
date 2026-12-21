@@ -37,3 +37,33 @@ export function sosText(me: Pick<Profile, 'name' | 'flat' | 'phone'>) {
   const phone = me.phone.trim();
   return { title: `SOS: ${me.name} needs help`, body: `Flat ${me.flat}${phone ? ` · call ${phone}` : ''}. Pressed SOS in the app. Check on them and call the emergency services if needed.`.slice(0, 300) };
 }
+
+/** Phase 28: responders say "I'm on it". One reply per responder per SOS, kept for one hour. */
+export const REPLY_SLOTS = 30; // 30 slots of 2 minutes
+export const sosSlot = (ms: number) => Math.floor(ms / SOS_SLOT_MS);
+export const replyId = (senderUid: string, slot: number, responderUid: string) => `${senderUid}_${slot}_${responderUid}`;
+export type ReplyStatus = 'onit' | 'resolved';
+export interface SosReply { id: string; senderUid: string; slot: number; responderUid: string; responderName: string; responderRole: string; status: ReplyStatus; updatedAtMs: number }
+
+/** Reads the person and the slot out of an SOS notice id (`sos_<role>_<uid>_<slot>`). Anything else is not an SOS. */
+export function parseSosId(id: string): { role: string; senderUid: string; slot: number } | null {
+  const m = /^sos_(societyAdmin|facility|guard)_([A-Za-z0-9]{1,40})_(\d{1,10})$/.exec(id);
+  return m ? { role: m[1], senderUid: m[2], slot: Number(m[3]) } : null;
+}
+export const ROLE_WORD: Record<string, string> = { societyAdmin: 'Society admin', facility: 'Facility manager', guard: 'Security guard' };
+
+/** The notice the person who pressed SOS receives. */
+export function replyNotice(r: Pick<SosReply, 'responderName' | 'responderRole'>) {
+  const who = `${r.responderName} (${ROLE_WORD[r.responderRole] ?? 'Staff'})`;
+  return { title: `${who} is on it`, body: `${who} saw your SOS and is on the way. Keep calling the emergency numbers if you are in danger.` };
+}
+
+/** Newest first; only replies for this SOS that are still "on it" count as coming. */
+export function whoIsComing(list: SosReply[], senderUid: string, slot: number) {
+  const mine = list.filter((r) => r.senderUid === senderUid && r.slot === slot);
+  return { coming: mine.filter((r) => r.status === 'onit'), resolvedBy: mine.filter((r) => r.status === 'resolved') };
+}
+/** The latest SOS (slot) a person pressed that still has replies, so the sender screen knows what to show. */
+export function latestSlot(list: SosReply[]): number | null {
+  return list.length ? Math.max(...list.map((r) => r.slot)) : null;
+}
