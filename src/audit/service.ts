@@ -14,6 +14,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'create-bills': 'Created bills',
   'emergency-numbers': 'Changed the emergency numbers',
   contacts: 'Changed the contacts directory',
+  export: 'Saved data to a file',
 };
 
 export interface AuditRow { id: string; actor: string; action: string; detail: string; at: number }

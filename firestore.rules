@@ -876,7 +876,7 @@ service cloud.firestore {
         && request.resource.data.at == request.time
         && (!('detail' in request.resource.data) || (request.resource.data.detail is string && request.resource.data.detail.size() <= 200))
         && ((isSuper() || isSocietyAdminOf(request.resource.data.societyId))
-          || (request.resource.data.action in ['mark-paid', 'mark-unpaid', 'remove-bill', 'create-bills'] && keepsBooks(request.resource.data.societyId))
+          || (request.resource.data.action in ['mark-paid', 'mark-unpaid', 'remove-bill', 'create-bills', 'export'] && keepsBooks(request.resource.data.societyId))
           || (request.resource.data.action == 'contacts' && isFacilityOf(request.resource.data.societyId)));
       allow read: if isSuper() || isSocietyAdminOf(resource.data.societyId);
       allow update, delete: if false;

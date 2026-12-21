@@ -31,6 +31,7 @@ import { RemindersScreen } from './screens/payments/RemindersScreen';
 import { PaymentsScreen } from './screens/payments/PaymentsScreen';
 import { HelpersScreen } from './screens/helpers/HelpersScreen';
 import { ContactsScreen } from './screens/contacts/ContactsScreen';
+import { ExportScreen } from './screens/export/ExportScreen';
 import { SosScreen } from './screens/sos/SosScreen';
 import { SocietyScreen } from './screens/society/SocietyScreen';
 import { ManageScreen } from './screens/society/ManageScreen';
@@ -87,6 +88,7 @@ export function App() {
         {browse && role.id !== 'guard' && <Route path="/visitors" element={<VisitorsScreen />} />}
         {browse && (role.id === 'resident' || role.id === 'guard' || role.id === 'admin') && <Route path="/helpers" element={<HelpersScreen />} />}
         {live && role.id !== 'super' && <Route path="/contacts" element={<ContactsScreen />} />}
+        {browse && (role.id === 'admin' || role.id === 'accountant') && <Route path="/export" element={<ExportScreen />} />}
         {browse && <Route path="/sos" element={<SosScreen />} />}
         {browse && <Route path="/amenities" element={<AmenitiesScreen />} />}
         {browse && <Route path="/parking" element={<ParkingScreen />} />}
