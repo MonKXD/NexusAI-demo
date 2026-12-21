@@ -363,3 +363,8 @@ html[data-text='xlarge'] body { zoom: 1.3; }
 .helper-card p { margin: 0; }
 .helper-code { font-size: 1.4rem; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
 .helper-result { display: flex; flex-direction: column; gap: 8px; padding: 8px 0; }
+
+/* Contacts (Phase 22) */
+.contact-list { display: grid; gap: 8px; }
+.contact-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.contact-row p { margin: 2px 0 0; }

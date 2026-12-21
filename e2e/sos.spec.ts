@@ -43,6 +43,11 @@ test.describe('SOS (Phase 20)', () => {
 
   test('a sent SOS reaches the guard in Alerts with name and flat, and a second press within 2 minutes says NOT sent', async ({ browser }, info) => {
     const sender = info.project.name === 'phone' ? { key: 'maintenance', name: 'Manoj Maintenance' } : { key: 'accountant', name: 'Anu Accountant' };
+    // The app allows one SOS per person per 2-minute slot. If a slot boundary fell between the two presses the second one would
+    // (correctly) be sent, so start only when at least 40 seconds of the current slot are left.
+    test.setTimeout(100_000);
+    const left = 120_000 - (Date.now() % 120_000);
+    if (left < 40_000) await new Promise((r) => setTimeout(r, left + 500));
     const c1 = await browser.newContext(); const p1 = await c1.newPage();
     await fast(p1);
     await signInOk(p1, sender.key);

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { Profile } from '../../auth/types';
 import { useT } from '../../i18n/I18nProvider';
 import { raiseSos, saveEmergency, watchEmergency } from '../../sos/service';
@@ -52,6 +53,7 @@ function Inner({ me }: { me: Profile }) {
           {NATIONAL.map((n) => <Num key={n.phone} n={n} />)}
           {mine?.map((n) => <Num key={n.label + n.phone} n={n} />)}
         </ul>
+        <p className="muted small"><Link to="/contacts">{t('More contacts: doctors, plumbers…')}</Link></p>
         {mine === null && <p className="muted small">{t('Loading your society\'s numbers…')}</p>}
       </section>
 
