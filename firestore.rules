@@ -771,6 +771,31 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // Phase 26: move-in / move-out checklists. The admin starts and ticks them; the person they are for reads their own.
+    // The app works out some steps itself (approved, dues cleared); only the hand-ticked ones are stored.
+    match /societies/{sid}/moveChecklists/{cid} {
+      allow get, list: if canManage(sid) || (isMemberOf(sid) && resource.data.personUid == request.auth.uid);
+      allow create: if canManage(sid)
+        && request.resource.data.keys().hasOnly(['kind', 'flat', 'personUid', 'personName', 'done', 'skipped', 'status', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasAll(['kind', 'flat', 'personUid', 'personName', 'done', 'skipped', 'status', 'createdBy', 'createdAt'])
+        && request.resource.data.kind in ['in', 'out']
+        && shortText(request.resource.data.flat, 20) && shortText(request.resource.data.personName, 60)
+        && request.resource.data.personUid is string && request.resource.data.personUid.size() <= 40
+        && request.resource.data.done == [] && request.resource.data.skipped == [] && request.resource.data.status == 'open'
+        && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time;
+      allow update: if canManage(sid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'skipped', 'status', 'completedAt'])
+        && request.resource.data.done is list && request.resource.data.done.size() <= 8
+        && request.resource.data.done.hasOnly(['approved', 'documents', 'gatepass', 'parking', 'dues', 'returns', 'keys', 'closed'])
+        && request.resource.data.skipped is list && request.resource.data.skipped.size() <= 8
+        && request.resource.data.skipped.hasOnly(['approved', 'documents', 'gatepass', 'parking', 'dues', 'returns', 'keys', 'closed'])
+        && request.resource.data.status in ['open', 'complete']
+        && (request.resource.data.status == 'complete'
+          ? request.resource.data.completedAt == request.time
+          : (!('completedAt' in request.resource.data) || request.resource.data.completedAt == null));
+      allow delete: if canManage(sid);
+    }
+
     // Phase 22: contacts directory (doctors, plumbers, hospitals). Every active member of the society reads it, visitors included.
     // The admin and the facility manager edit it. Audit rows are written with each change.
     match /societies/{sid}/usefulContacts/{cid} {

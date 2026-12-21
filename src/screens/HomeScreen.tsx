@@ -18,6 +18,8 @@ import { rupees, todayStr, totals, type Invoice } from '../payments/types';
 import { ComplaintInbox } from './complaints/StaffComplaintsScreen';
 import { useMe } from './complaints/shared';
 import { NoticeItem, useBoard } from './board/BoardScreen';
+import { factsFor, useChecklists } from './move/MoveScreen';
+import { progress } from '../move/types';
 import { useEvents } from './events/EventsScreen';
 import { byStart, isOver } from '../events/types';
 import { dayStr, isLive, seenBy, sortBoard } from '../board/types';
@@ -104,6 +106,23 @@ function EventsCard() {
   );
 }
 
+/** A resident with an open move-in or move-out checklist sees how far it has got. */
+function MoveCard() {
+  const tr = useT();
+  const me = useMe();
+  const list = useChecklists(me && me.role === 'resident' ? me : null);
+  const [inv, setInv] = useState<Invoice[] | null>(null);
+  useEffect(() => (me && me.role === 'resident' ? watchInvoices(me, setInv, () => setInv([])) : undefined), [me?.uid, me?.societyId]);
+  const mine = (list ?? []).filter((c) => c.status === 'open');
+  if (!me || mine.length === 0) return null;
+  return (
+    <section className="card" aria-labelledby="move-h">
+      <div className="row"><h2 id="move-h">{tr('Move in / move out')}</h2><Link to="/moves">{tr('See all')}</Link></div>
+      <ul className="plain-list">{mine.map((c) => { const p = progress(c, factsFor(c, [{ uid: me.uid, name: me.name, flat: me.flat, role: me.role }], inv)); return <li key={c.id}><strong>{c.kind === 'in' ? tr('Move in') : tr('Move out')}</strong> · {p.done} {tr('of')} {p.total} {tr('steps done')}</li>; })}</ul>
+    </section>
+  );
+}
+
 function LatestNotices() {
   const tr = useT();
   const notices = useNotices();
@@ -181,6 +200,7 @@ function ResidentHome({ me }: { me: Profile }) {
         <p><strong className="big" aria-label={tr('Open complaints')}>{open ?? '…'}</strong> <span className="muted">{tr('open')}</span></p>
       </section>
       <BoardCard />
+      <MoveCard />
       <EventsCard />
       <LatestNotices />
     </>
@@ -253,7 +273,7 @@ function AdminHome({ me }: { me: Profile }) {
       <Header me={me} place="Society admin" />
       <LiveStatusCard link="/monitor" />
       <Insights items={[{ tag: 'People', title: 'Pending approvals', text: shown(pending?.length, 'waiting') }, { tag: 'Complaints', title: 'Active complaints', text: shown(open, 'active') }, ...useSensorInsights()]} />
-      <Quick links={[{ to: '/requests', icon: 'clipboard', label: 'Review people' }, { to: '/audit', icon: 'clipboard', label: 'Audit' }, { to: '/monitor', icon: 'pulse', label: 'Watch sensors' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/twin', icon: 'grid', label: '3D view' }, { to: '/visitors', icon: 'clipboard', label: 'Visitor log' }, { to: '/notices', icon: 'bell', label: 'Notice board' }, { to: '/helpers', icon: 'clipboard', label: 'Helpers' }, { to: '/events', icon: 'grid', label: 'Events' }, { to: '/contacts', icon: 'clipboard', label: 'Contacts' }, { to: '/amenities', icon: 'grid', label: 'Amenities' }, { to: '/parking', icon: 'grid', label: 'Parking' }, { to: '/payments', icon: 'clipboard', label: 'Payments' }, { to: '/reminders', icon: 'bell', label: 'Reminders' }, { to: '/analytics', icon: 'pulse', label: 'Analytics' }, { to: '/export', icon: 'clipboard', label: 'Export data' }, { to: '/water', icon: 'pulse', label: 'Water' }, { to: '/electricity', icon: 'pulse', label: 'Electricity' }, { to: '/devices', icon: 'grid', label: 'Devices' }, { to: '/hardware', icon: 'grid', label: 'Hardware' }, { to: '/cameras', icon: 'grid', label: 'Cameras' }, { to: '/gate', icon: 'grid', label: 'Gate' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
+      <Quick links={[{ to: '/requests', icon: 'clipboard', label: 'Review people' }, { to: '/audit', icon: 'clipboard', label: 'Audit' }, { to: '/monitor', icon: 'pulse', label: 'Watch sensors' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/twin', icon: 'grid', label: '3D view' }, { to: '/visitors', icon: 'clipboard', label: 'Visitor log' }, { to: '/notices', icon: 'bell', label: 'Notice board' }, { to: '/moves', icon: 'clipboard', label: 'Move in / out' }, { to: '/helpers', icon: 'clipboard', label: 'Helpers' }, { to: '/events', icon: 'grid', label: 'Events' }, { to: '/contacts', icon: 'clipboard', label: 'Contacts' }, { to: '/amenities', icon: 'grid', label: 'Amenities' }, { to: '/parking', icon: 'grid', label: 'Parking' }, { to: '/payments', icon: 'clipboard', label: 'Payments' }, { to: '/reminders', icon: 'bell', label: 'Reminders' }, { to: '/analytics', icon: 'pulse', label: 'Analytics' }, { to: '/export', icon: 'clipboard', label: 'Export data' }, { to: '/water', icon: 'pulse', label: 'Water' }, { to: '/electricity', icon: 'pulse', label: 'Electricity' }, { to: '/devices', icon: 'grid', label: 'Devices' }, { to: '/hardware', icon: 'grid', label: 'Hardware' }, { to: '/cameras', icon: 'grid', label: 'Cameras' }, { to: '/gate', icon: 'grid', label: 'Gate' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
       <PeopleWaiting list={pending} />
       <ComplaintInbox limit={5} heading="Complaints needing attention" />
     </>
