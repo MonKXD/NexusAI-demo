@@ -7,5 +7,5 @@ Notices from the society admin or facility manager, shown on Home and on `/notic
 - **Who sees it:** Everyone, or one role (residents, guards, facility managers, accountants, maintenance, admins, visitors). Visitors can see notices meant for everyone or for visitors.
 - **Pinned** notices come first, then **Urgent** ones (red label), then newest.
 - **Phone alert:** a box, on by default, sends the Phase 19 phone alert to the chosen roles and adds an entry in their Alerts tab. Alerts go out from an open app; see `docs/PUSH.md` for what that means. Editing a notice later does not alert again.
-- **Honest limits:** expiry uses the viewer's device date, so a phone with a wrong clock shows notices on the wrong days. Text is English only until Phase 27.
+- **Honest limits:** expiry uses the viewer's device date, so a phone with a wrong clock shows notices on the wrong days. Translated in Phase 27 (machine drafts, see docs/TRANSLATIONS.md).
 - Data: `societies/{sid}/notices/{id}`; alerts are `notifications` of type `societyNotice`.

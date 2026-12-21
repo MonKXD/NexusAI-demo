@@ -17,5 +17,5 @@ The admin can Tick, Skip or Undo a hand step. A step the app cannot prove (still
 ## Limits
 - It does not close or delete the resident's account by itself. The admin does that in the usual screens.
 - No documents are stored here, only a tick.
-- English only until Phase 27 (translations).
+- Translated in Phase 27 (machine drafts, see docs/TRANSLATIONS.md).
 - Auto steps use the viewer's data: unpaid bills are matched by flat.

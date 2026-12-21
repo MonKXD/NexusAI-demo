@@ -10,4 +10,4 @@ Doctors, hospitals, pharmacies, plumbers, electricians and repair people, added 
 - **Offline:** the list opens from the phone's saved copy after it has been opened once online. Edits made offline sync later.
 - **Honest limit:** numbers are typed in by the society and are not verified by Nexus. The screen says so.
 - Data lives at `societies/{sid}/usefulContacts/{id}` (not `contacts`, which holds residents' private phone numbers).
-- Text is English only until Phase 27.
+- Translated in Phase 27 (machine drafts, see docs/TRANSLATIONS.md).

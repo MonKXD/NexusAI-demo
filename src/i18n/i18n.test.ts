@@ -140,3 +140,50 @@ describe('Bengali, Punjabi, Odia, Urdu on the screens (Phase 15c-3)', () => {
     for (const c of LONG[0].slice(8)) { expect(c).toMatch(/Wi-Fi/); expect(c).toMatch(/http:\/\/192\.168\.4\.1\/readings/); }
   });
 });
+
+import { readFileSync } from 'node:fs';
+import { DICTS, ROWS27 } from './I18nProvider';
+import { STEPS } from '../move/types';
+import { EXPORTS } from '../export/service';
+import { KIND_LABEL } from '../helpers/types';
+import { CATEGORY_LABEL } from '../contacts/types';
+import { EVENT_TYPE_LABEL } from '../events/types';
+import { AUDIENCE_LABEL } from '../board/types';
+
+describe('Phase 27 translations (screens from Phases 19 to 26)', () => {
+  const codes = ['hi', 'gu', 'mr', 'ta', 'te', 'kn', 'ml', 'bn', 'pa', 'or', 'ur'] as const;
+  const names = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+  const SAME_OK = new Set(['SOS']);
+  it('has 12 columns, no empty cells and no duplicate phrases', () => {
+    expect(new Set(ROWS27.map((r) => r[0])).size).toBe(ROWS27.length);
+    for (const r of ROWS27) { expect(r.length, r[0]).toBe(12); for (const c of r) expect(c.trim(), r[0]).not.toBe(''); }
+  });
+  it('keeps every {placeholder} and never copies English (except SOS)', () => {
+    for (const r of ROWS27) for (const c of r.slice(1)) {
+      expect(names(c), r[0]).toBe(names(r[0]));
+      if (!SAME_OK.has(r[0])) expect(c, r[0]).not.toBe(r[0]);
+    }
+  });
+  it('gives every language every phrase', () => {
+    for (const code of codes) for (const r of ROWS27) expect(DICTS[code][r[0]], `${code}: ${r[0]}`).toBeTruthy();
+  });
+  it('covers every t(\'...\') phrase in the Phase 19-26 screens', () => {
+    const files = ['push/PushSettings.tsx', 'screens/sos/SosScreen.tsx', 'screens/helpers/HelpersScreen.tsx', 'screens/contacts/ContactsScreen.tsx', 'screens/export/ExportScreen.tsx', 'screens/board/BoardScreen.tsx', 'screens/events/EventsScreen.tsx', 'screens/move/MoveScreen.tsx'];
+    const missing: string[] = [];
+    for (const f of files) for (const m of readFileSync('src/' + f, 'utf8').matchAll(/\bt\(\s*'((?:\\.|[^'\\])*)'/g)) {
+      const k = m[1].replace(/\\'/g, "'");
+      if (!DICTS.hi[k]) missing.push(`${f}: ${k}`);
+    }
+    expect(missing).toEqual([]);
+  });
+  it('covers the labels, hints and messages that screens look up by variable', () => {
+    const dyn: string[] = [];
+    for (const k of ['in', 'out'] as const) for (const s of STEPS[k]) dyn.push(s.label, s.hint);
+    for (const e of EXPORTS) dyn.push(e.title, e.about);
+    dyn.push(...Object.values(KIND_LABEL), ...Object.values(CATEGORY_LABEL), ...Object.values(EVENT_TYPE_LABEL), ...Object.values(AUDIENCE_LABEL), 'Police', 'Fire brigade', 'Ambulance', 'Done', 'Done (by the app)', 'Skipped', 'To do');
+    for (const f of ['helpers', 'contacts', 'board', 'events', 'move', 'sos']) for (const m of readFileSync(`src/${f}/types.ts`, 'utf8').matchAll(/return '((?:\\.|[^'\\])+)'/g)) dyn.push(m[1].replace(/\\'/g, "'"));
+    const internal = new Set(['done', 'skipped', 'auto', 'todo']);
+    const missing = [...new Set(dyn)].filter((k) => !internal.has(k) && !DICTS.ur[k]);
+    expect(missing).toEqual([]);
+  });
+});

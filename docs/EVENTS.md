@@ -10,5 +10,5 @@ Festivals, meetings, maintenance days and sports for the society, at `/events` (
 - **Add to calendar:** downloads a `.ics` file (clock times, no time zone, so it lands at the same time wherever it is opened).
 - **Phone alert** (box on by default) goes to residents, staff and admins when an event is added (Phase 19; needs an open app, see `docs/PUSH.md`).
 - Events end at their end time and then move to "Past events" (managers only). Nothing is deleted automatically.
-- **Limits:** deleting an event leaves its reply records behind (invisible to residents; a clean-up needs a server job). The `.ics` download is untested inside the Android, iOS and Windows app shells. Text is English only until Phase 27.
+- **Limits:** deleting an event leaves its reply records behind (invisible to residents; a clean-up needs a server job). The `.ics` download is untested inside the Android, iOS and Windows app shells. Translated in Phase 27 (machine drafts, see docs/TRANSLATIONS.md).
 - **Rules budget:** Firestore stops at 1000 expressions per request. The notifications rules now test the notice `type` first in each block so unrelated blocks cost almost nothing. New notice types should keep that order, or go in their own collection.

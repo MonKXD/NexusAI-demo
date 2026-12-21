@@ -12,7 +12,7 @@ A resident registers a helper (maid, driver, cook, cleaner, nanny, other). The a
 - Adding a helper needs internet (the code must be unique on the server). Logging at the gate works offline and syncs later.
 - Codes are 6 digits, so they can be guessed. They only allow a log entry, never entry to the building.
 - The gate log is written by the guard's app and is not tamper-proof.
-- Text is English only until Phase 27.
+- Translated in Phase 27 (machine drafts, see docs/TRANSLATIONS.md).
 
 ## Rules
 `societies/{sid}/helpers/{code}` (doc id is the code; resident create; owner may change only `active`, `name`, `phone`; no delete) and `societies/{sid}/helperLog/{id}` (guard create only, never changed). The arrival notice must be written in the same batch as an IN row for that owner.

@@ -16,4 +16,4 @@ A copy of the society's records as CSV files, for safekeeping (the free Firebase
 - Each export writes a row on the Audit screen ("Saved data to a file").
 - Needs the internet (it reads the live records). The files hold private information: keep them safe.
 - **Untested:** the download in the Android, iOS and Windows app shells (the browser works); very large societies; Excel itself.
-- Text is English only until Phase 27.
+- Translated in Phase 27 (machine drafts, see docs/TRANSLATIONS.md).
