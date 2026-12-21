@@ -466,6 +466,23 @@ service cloud.firestore {
     // a code: a second create on an existing id is an update, which the rules below refuse. The guard logs in/out by typing the code.
     function helperPath(sid, id) { return /databases/$(database)/documents/societies/$(sid)/helpers/$(id); }
     function helperLogPath(sid, id) { return /databases/$(database)/documents/societies/$(sid)/helperLog/$(id); }
+    // Phase 30: a small photo for a helper's pass, in its own record. The owner reads and writes theirs; the guard can only fetch one
+    // by its code (get, never list), so a guard cannot browse everybody's helpers.
+    match /societies/{sid}/helperPhotos/{hid} {
+      allow get: if isGuardOf(sid) || (isMemberOf(sid) && resource.data.ownerUid == request.auth.uid);
+      allow list: if isMemberOf(sid) && resource.data.ownerUid == request.auth.uid;
+      allow create, update: if isResidentOf(sid)
+        && hid.matches('^[0-9]{6}$')
+        && request.resource.data.keys().hasOnly(['photo', 'ownerUid', 'updatedAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && get(/databases/$(database)/documents/societies/$(sid)/helpers/$(hid)).data.createdBy == request.auth.uid
+        && request.resource.data.photo is string
+        && request.resource.data.photo.size() <= 40000
+        && request.resource.data.photo.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isMemberOf(sid) && resource.data.ownerUid == request.auth.uid;
+    }
+
     match /societies/{sid}/helpers/{hid} {
       allow get, list: if canManage(sid) || isGuardOf(sid) || (isMemberOf(sid) && resource.data.createdBy == request.auth.uid);
       allow create: if isResidentOf(sid)

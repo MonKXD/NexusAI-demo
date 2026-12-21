@@ -1,8 +1,9 @@
-import { Timestamp, collection, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, where, writeBatch, type DocumentData } from 'firebase/firestore';
+import { Timestamp, collection, deleteDoc, doc, getDoc, setDoc, limit, onSnapshot, orderBy, query, serverTimestamp, where, writeBatch, type DocumentData } from 'firebase/firestore';
 import type { Profile } from '../auth/types';
 import { commitOfflineSafe } from '../data/service';
 import { getFirebase } from '../firebase/config';
 import { sendPushAll } from '../push/send';
+import { isHelperPhoto } from './photo';
 import { KINDS, arrivalText, makeCode, type Helper, type HelperRow, type Kind } from './types';
 
 const col = (sid: string, name: string) => collection(getFirebase().db, 'societies', sid, name);
@@ -76,4 +77,26 @@ export async function logMove(me: Profile, h: Helper | null, code: string, resul
   }
   await commitOfflineSafe(batch, 'The gate entry could not be saved');
   sendPushAll(me.societyId, told);
+}
+
+// ---- Phase 30: helper photo (own record, so the guard can only fetch one by its code, never list them) ----
+
+/** The resident's own helper photos, by pass code. */
+export function watchHelperPhotos(me: Profile, cb: (m: Record<string, string>) => void, onError: (e: Error) => void) {
+  return onSnapshot(query(col(me.societyId, 'helperPhotos'), where('ownerUid', '==', me.uid)), (s) => {
+    const m: Record<string, string> = {};
+    for (const d of s.docs) { const p = d.data().photo; if (isHelperPhoto(p)) m[d.id] = p; }
+    cb(m);
+  }, onError);
+}
+export async function saveHelperPhoto(me: Profile, h: Pick<Helper, 'id'>, photo: string): Promise<void> {
+  if (!isHelperPhoto(photo)) throw new Error('That photo is not usable.');
+  await setDoc(doc(col(me.societyId, 'helperPhotos'), h.id), { photo, ownerUid: me.uid, updatedAt: serverTimestamp() });
+}
+export async function removeHelperPhoto(me: Profile, h: Pick<Helper, 'id'>): Promise<void> {
+  await deleteDoc(doc(col(me.societyId, 'helperPhotos'), h.id));
+}
+/** For the guard, after a valid code: the photo, or null when there is none (or it cannot be read). */
+export async function findHelperPhoto(societyId: string, code: string): Promise<string | null> {
+  try { const s = await getDoc(doc(col(societyId, 'helperPhotos'), code)); const p = s.exists() ? s.data().photo : null; return isHelperPhoto(p) ? p : null; } catch { return null; }
 }

@@ -5,6 +5,7 @@ import { createHelper, findHelper, logMove, setHelperActive, watchHelperLog, wat
 import { KINDS, KIND_LABEL, checkHelper, cleanCode, daysThisMonth, entryDecision, isCode, lastMove, spaced, type Helper, type HelperRow, type Kind } from '../../helpers/types';
 import { formatWhen } from '../../data/types';
 import { useMe } from '../complaints/shared';
+import { GuardPhoto, PhotoEditor, useHelperPhotos } from './HelperPhoto';
 
 export function HelpersScreen() {
   const me = useMe();
@@ -64,6 +65,7 @@ function GuardDesk({ me, log }: { me: Profile; log: HelperRow[] }) {
       <button type="button" className="btn" disabled={busy} onClick={look}>{t('Check code')}</button>
       {found && d && (
         <div role="status" className="helper-result">
+          {found.h && <GuardPhoto societyId={me.societyId} code={found.code} name={found.h.name} />}
           {found.h ? <p><strong>{found.h.name}</strong> · {t(KIND_LABEL[found.h.kind])} · {t('Flat')} {found.h.flat}</p> : <p><strong>{t('No helper has this code.')}</strong></p>}
           {last && <p className="muted small">{t('Last')}: {last.result === 'in' ? t('IN') : t('OUT')} {when(last.at)}</p>}
           {d.ok ? (
@@ -93,6 +95,7 @@ function Mine({ me, helpers, log }: { me: Profile; helpers: Helper[] | null; log
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const now = Date.now();
+  const photos = useHelperPhotos(me);
   const add = async () => {
     const bad = checkHelper(name, phone);
     if (bad) { setErr(t(bad)); return; }
@@ -114,6 +117,7 @@ function Mine({ me, helpers, log }: { me: Profile; helpers: Helper[] | null; log
                 <p className="muted small">{t(KIND_LABEL[h.kind])}{h.phone ? ` · ${h.phone}` : ''}</p>
                 <p>{t('Pass code')}: <strong className="helper-code" aria-label={`${t('Pass code')} ${h.code.split('').join(' ')}`}>{spaced(h.code)}</strong></p>
                 <p className="muted small">{t('Days present this month')}: <strong>{daysThisMonth(log, h.id, now)}</strong>{last ? ` · ${t('Last')}: ${last.result === 'in' ? t('IN') : t('OUT')} ${when(last.at)}` : ''}</p>
+                <PhotoEditor me={me} helper={h} photo={photos?.[h.id]} />
                 <button type="button" className="btn ghost" aria-label={`${h.active ? t('Stop') : t('Resume')} ${h.name}`} onClick={() => void setHelperActive(me, h, !h.active)}>{h.active ? t('Stop this pass') : t('Resume')}</button>
               </li>
             );
