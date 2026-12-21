@@ -17,6 +17,8 @@ import { watchInvoices } from '../payments/service';
 import { rupees, todayStr, totals, type Invoice } from '../payments/types';
 import { ComplaintInbox } from './complaints/StaffComplaintsScreen';
 import { useMe } from './complaints/shared';
+import { NoticeItem, useBoard } from './board/BoardScreen';
+import { dayStr, isLive, seenBy, sortBoard } from '../board/types';
 
 function Insight({ tag, title, text, tone }: { tag: string; title: string; text: string; tone?: string }) {
   return (
@@ -62,6 +64,24 @@ function Quick({ links, note }: { links: { to: string; icon: 'clipboard' | 'bell
         {links.map((l) => <Link key={l.to + l.label} to={l.to} className="quick-btn"><Icon name={l.icon} size={20} />{l.label}</Link>)}
       </div>
       {note && <p className="muted small">{note}</p>}
+    </section>
+  );
+}
+
+/** Active notices from the admin and facility manager (Phase 24), pinned and urgent first. */
+function BoardCard() {
+  const tr = useT();
+  const me = useMe();
+  const list = useBoard(me);
+  if (!me) return null;
+  const today = dayStr(Date.now());
+  const live = sortBoard((list ?? []).filter((n) => seenBy(n, me.role) && isLive(n, today))).slice(0, 3);
+  if (list !== null && live.length === 0) return null;
+  return (
+    <section className="card" aria-labelledby="board-h">
+      <div className="row"><h2 id="board-h">{tr('Notice board')}</h2><Link to="/notices">{tr('See all')}</Link></div>
+      {list === null && <p className="muted">{tr('Loading…')}</p>}
+      <ul className="plain-list board-list">{live.map((n) => <li key={n.id} className={`board-item${n.urgent ? ' urgent' : ''}`}><NoticeItem n={n} /></li>)}</ul>
     </section>
   );
 }
@@ -142,6 +162,7 @@ function ResidentHome({ me }: { me: Profile }) {
         <div className="row"><h2 id="mine-h">{tr('My complaints')}</h2><Link to="/complaints">{tr('See all')}</Link></div>
         <p><strong className="big" aria-label={tr('Open complaints')}>{open ?? '…'}</strong> <span className="muted">{tr('open')}</span></p>
       </section>
+      <BoardCard />
       <LatestNotices />
     </>
   );
@@ -156,6 +177,7 @@ function VisitorHome({ me }: { me: Profile }) {
       <Insights items={[useUnreadCard()]} />
       <p className="muted small">{tr('Sensor readings are shown to residents and staff only.')}</p>
       <Quick links={[{ to: '/alerts', icon: 'bell', label: 'Read notices' }, { to: '/contacts', icon: 'clipboard', label: 'Contacts' }]} />
+      <BoardCard />
       <LatestNotices />
     </>
   );
@@ -179,8 +201,9 @@ function StaffHome({ me }: { me: Profile }) {
       <Header me={me} place={label} />
       <LiveStatusCard />
       <Insights items={[...useSensorInsights(), third, unread]} />
-      <Quick links={[...(me.role === 'accountant' ? [{ to: '/analytics', icon: 'pulse' as const, label: 'Analytics' }, { to: '/export', icon: 'clipboard' as const, label: 'Export bills' }] : []), ...(me.role === 'facility' || me.role === 'guard' ? [{ to: '/cameras', icon: 'grid' as const, label: 'Cameras' }] : []), ...(me.role === 'facility' ? [{ to: '/gate', icon: 'grid' as const, label: 'Gate' }] : []), ...(me.role === 'facility' ? [{ to: '/water', icon: 'pulse' as const, label: 'Water' }, { to: '/electricity', icon: 'pulse' as const, label: 'Electricity' }] : []), ...(works ? [{ to: '/tasks', icon: 'clipboard' as const, label: 'Work list' }] : []), { to: '/alerts', icon: 'bell', label: 'Read notices' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/twin', icon: 'grid' as const, label: '3D view' }, ...(me.role === 'guard' ? [{ to: '/visitors', icon: 'clipboard' as const, label: 'Scan pass' }, { to: '/helpers', icon: 'clipboard' as const, label: 'Helper entry' }, { to: '/contacts', icon: 'clipboard' as const, label: 'Contacts' }, { to: '/parking', icon: 'grid' as const, label: 'Parking' }] : [])]} />
+      <Quick links={[...(me.role === 'accountant' ? [{ to: '/analytics', icon: 'pulse' as const, label: 'Analytics' }, { to: '/export', icon: 'clipboard' as const, label: 'Export bills' }] : []), ...(me.role === 'facility' || me.role === 'guard' ? [{ to: '/cameras', icon: 'grid' as const, label: 'Cameras' }] : []), ...(me.role === 'facility' ? [{ to: '/gate', icon: 'grid' as const, label: 'Gate' }, { to: '/notices', icon: 'bell' as const, label: 'Notice board' }] : []), ...(me.role === 'facility' ? [{ to: '/water', icon: 'pulse' as const, label: 'Water' }, { to: '/electricity', icon: 'pulse' as const, label: 'Electricity' }] : []), ...(works ? [{ to: '/tasks', icon: 'clipboard' as const, label: 'Work list' }] : []), { to: '/alerts', icon: 'bell', label: 'Read notices' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/twin', icon: 'grid' as const, label: '3D view' }, ...(me.role === 'guard' ? [{ to: '/visitors', icon: 'clipboard' as const, label: 'Scan pass' }, { to: '/helpers', icon: 'clipboard' as const, label: 'Helper entry' }, { to: '/contacts', icon: 'clipboard' as const, label: 'Contacts' }, { to: '/parking', icon: 'grid' as const, label: 'Parking' }] : [])]} />
       {works && <ComplaintInbox limit={5} heading={me.role === 'maintenance' ? 'My tasks' : 'Complaints needing attention'} />}
+      <BoardCard />
       <LatestNotices />
     </>
   );
@@ -209,7 +232,7 @@ function AdminHome({ me }: { me: Profile }) {
       <Header me={me} place="Society admin" />
       <LiveStatusCard link="/monitor" />
       <Insights items={[{ tag: 'People', title: 'Pending approvals', text: shown(pending?.length, 'waiting') }, { tag: 'Complaints', title: 'Active complaints', text: shown(open, 'active') }, ...useSensorInsights()]} />
-      <Quick links={[{ to: '/requests', icon: 'clipboard', label: 'Review people' }, { to: '/audit', icon: 'clipboard', label: 'Audit' }, { to: '/monitor', icon: 'pulse', label: 'Watch sensors' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/twin', icon: 'grid', label: '3D view' }, { to: '/visitors', icon: 'clipboard', label: 'Visitor log' }, { to: '/helpers', icon: 'clipboard', label: 'Helpers' }, { to: '/contacts', icon: 'clipboard', label: 'Contacts' }, { to: '/amenities', icon: 'grid', label: 'Amenities' }, { to: '/parking', icon: 'grid', label: 'Parking' }, { to: '/payments', icon: 'clipboard', label: 'Payments' }, { to: '/reminders', icon: 'bell', label: 'Reminders' }, { to: '/analytics', icon: 'pulse', label: 'Analytics' }, { to: '/export', icon: 'clipboard', label: 'Export data' }, { to: '/water', icon: 'pulse', label: 'Water' }, { to: '/electricity', icon: 'pulse', label: 'Electricity' }, { to: '/devices', icon: 'grid', label: 'Devices' }, { to: '/hardware', icon: 'grid', label: 'Hardware' }, { to: '/cameras', icon: 'grid', label: 'Cameras' }, { to: '/gate', icon: 'grid', label: 'Gate' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
+      <Quick links={[{ to: '/requests', icon: 'clipboard', label: 'Review people' }, { to: '/audit', icon: 'clipboard', label: 'Audit' }, { to: '/monitor', icon: 'pulse', label: 'Watch sensors' }, { to: '/society', icon: 'grid', label: 'Society directory' }, { to: '/twin', icon: 'grid', label: '3D view' }, { to: '/visitors', icon: 'clipboard', label: 'Visitor log' }, { to: '/notices', icon: 'bell', label: 'Notice board' }, { to: '/helpers', icon: 'clipboard', label: 'Helpers' }, { to: '/contacts', icon: 'clipboard', label: 'Contacts' }, { to: '/amenities', icon: 'grid', label: 'Amenities' }, { to: '/parking', icon: 'grid', label: 'Parking' }, { to: '/payments', icon: 'clipboard', label: 'Payments' }, { to: '/reminders', icon: 'bell', label: 'Reminders' }, { to: '/analytics', icon: 'pulse', label: 'Analytics' }, { to: '/export', icon: 'clipboard', label: 'Export data' }, { to: '/water', icon: 'pulse', label: 'Water' }, { to: '/electricity', icon: 'pulse', label: 'Electricity' }, { to: '/devices', icon: 'grid', label: 'Devices' }, { to: '/hardware', icon: 'grid', label: 'Hardware' }, { to: '/cameras', icon: 'grid', label: 'Cameras' }, { to: '/gate', icon: 'grid', label: 'Gate' }, { to: '/alerts', icon: 'bell', label: 'Read notices' }]} />
       <PeopleWaiting list={pending} />
       <ComplaintInbox limit={5} heading="Complaints needing attention" />
     </>

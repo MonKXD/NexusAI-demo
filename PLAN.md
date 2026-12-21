@@ -29,7 +29,7 @@
 - [x] 21. Staff attendance / domestic helpers (done, owner confirmed): resident adds a helper and gets a 6-digit pass code; guard types the code and logs IN / OUT or records a refusal; resident sees own helpers, days present this month, last seen, and gets an arrival notice; Stop / Resume a pass; admin sees all (no codes). English only until Phase 27. See docs/HELPERS.md.
 - [x] 22. Emergency contacts directory (done, owner confirmed): admin and facility manager add, edit and remove doctors, hospitals, plumbers etc.; everyone including visitors reads, searches, filters and taps to call; separate from the SOS list but linked from it; audit rows; English only until Phase 27. See docs/CONTACTS.md.
 - [x] 23. Easy data export (done, owner confirmed): admin saves people, bills, complaints, helpers and the helper gate log as CSV; accountant saves bills only; audit row per export; no restore. See docs/EXPORT.md.
-- [ ] 24. Notice board with expiry (planned, owner chose): admin posts notices with start and end dates; they vanish when done and show on Home.
+- [x] 24. Notice board with expiry (done, owner confirmed): admin / facility manager post notices for everyone or one role with first and last day, pinned, urgent label and optional phone alert; Home card; Ended and Coming up lists for managers; End now. See docs/BOARD.md.
 - [ ] 25. Society events calendar (planned, owner chose): festivals, meetings, maintenance days; residents can say they are coming.
 - [ ] 26. Move-in / move-out checklist (planned, owner chose): steps for new residents and leavers (approval, dues cleared, gate pass, parking slot).
 - [ ] 27. Translate the Phone alerts card (planned, owner suggestion, not built): the new Phase 19 Phone alerts card and the Phase 20 SOS screen text in all 12 languages as machine drafts (SOS wording should be checked by a native speaker).
@@ -37,4 +37,4 @@
 - [ ] 29. Share location with SOS (planned, owner suggestion, not built): optional, asked each time, so responders can find someone outdoors.
 - [ ] 30. Helper photo on the pass (planned, owner chose): resident adds a photo; the guard sees it when checking the code.
 - [ ] 31. Monthly attendance export (planned, owner chose): days present per helper as CSV/PDF, for salary.
-- Phase 27 now also covers translating the Helpers screen (Phase 21 text) the Contacts screen (Phase 22 text) and the Export screen (Phase 23 text).
+- Phase 27 now also covers translating the Helpers screen (Phase 21 text) the Contacts screen (Phase 22 text) the Export screen (Phase 23 text) and the Notice board (Phase 24 text).

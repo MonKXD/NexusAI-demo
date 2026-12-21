@@ -174,6 +174,21 @@ service cloud.firestore {
         && getAfter(helperLogPath(sid, request.resource.data.complaintId)).data.result == 'in'
         && request.resource.data.audience == 'uid:' + getAfter(helperLogPath(sid, request.resource.data.complaintId)).data.owner;
 
+      // Phase 24: a phone alert for a board notice. Written in the same batch as the notice, for the roles the notice is meant for.
+      allow create: if (canManage(sid) || isFacilityOf(sid))
+        && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
+        && request.resource.data.type == 'societyNotice'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.readBy == []
+        && request.resource.data.createdAt == request.time
+        && shortText(request.resource.data.title, 120)
+        && request.resource.data.body is string && request.resource.data.body.size() <= 300
+        && request.resource.data.complaintId is string && request.resource.data.complaintId.size() > 0 && request.resource.data.complaintId.size() <= 40
+        && request.resource.data.audience in ['role:resident', 'role:guard', 'role:facility', 'role:accountant', 'role:maintenance', 'role:societyAdmin', 'role:visitor']
+        && existsAfter(noticePath(sid, request.resource.data.complaintId))
+        && getAfter(noticePath(sid, request.resource.data.complaintId)).data.audience in ['all', request.resource.data.audience.split(':')[1]]
+        && getAfter(noticePath(sid, request.resource.data.complaintId)).data.createdBy == request.auth.uid;
+
       // Phase 20: SOS. Any signed-in member except a visitor tells the admin, facility manager and guard. The id carries the
       // responder role, the person and a 2-minute slot, so pressing again inside 2 minutes is refused (no flooding).
       allow create: if isMemberOf(sid) && me().role in ['resident', 'societyAdmin', 'facility', 'guard', 'accountant', 'maintenance']
@@ -665,6 +680,30 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['items', 'updatedBy', 'updatedAt'])
         && request.resource.data.items is list && request.resource.data.items.size() <= 8
         && request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedAt == request.time;
+      allow delete: if canManage(sid);
+    }
+
+    // Phase 24: notice board with expiry. A notice shows from startDay to endDay (both included). Managers (admin, facility manager) post and
+    // edit; only the admin deletes. Everyone active reads the notices meant for everyone or for their own role.
+    function noticeOk(d) {
+      return shortText(d.title, 80) && d.body is string && d.body.size() > 0 && d.body.size() <= 600
+        && d.audience in ['all', 'resident', 'guard', 'facility', 'accountant', 'maintenance', 'societyAdmin', 'visitor']
+        && d.startDay is string && d.startDay.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && d.endDay is string && d.endDay.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && d.startDay <= d.endDay && d.pinned is bool && d.urgent is bool;
+    }
+    function noticePath(sid, id) { return /databases/$(database)/documents/societies/$(sid)/notices/$(id); }
+    match /societies/{sid}/notices/{nid} {
+      allow get, list: if canManage(sid) || isFacilityOf(sid) || (isMemberOf(sid) && resource.data.audience in ['all', me().role]);
+      allow create: if (canManage(sid) || isFacilityOf(sid))
+        && request.resource.data.keys().hasOnly(['title', 'body', 'audience', 'startDay', 'endDay', 'pinned', 'urgent', 'createdBy', 'createdByName', 'createdAt'])
+        && request.resource.data.keys().hasAll(['title', 'body', 'audience', 'startDay', 'endDay', 'pinned', 'urgent', 'createdBy', 'createdByName', 'createdAt'])
+        && noticeOk(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdByName == me().name
+        && request.resource.data.createdAt == request.time;
+      allow update: if (canManage(sid) || isFacilityOf(sid))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'body', 'audience', 'startDay', 'endDay', 'pinned', 'urgent'])
+        && noticeOk(request.resource.data);
       allow delete: if canManage(sid);
     }
 
