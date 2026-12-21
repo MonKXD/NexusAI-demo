@@ -15,7 +15,7 @@ const SCREENS: [string, string, string][] = [
   ['resident', '/home', 'resident home'], ['resident', '/more', 'more'], ['resident', '/alerts', 'alerts'],
   ['resident', '/complaints', 'complaints'], ['resident', '/amenities', 'amenities'], ['resident', '/payments', 'payments'],
   ['admin1', '/home', 'admin home'], ['admin1', '/requests', 'requests'], ['admin1', '/water', 'water'], ['admin1', '/electricity', 'electricity'],
-  ['admin1', '/audit', 'audit'], ['guard', '/visitors', 'guard visitors'], ['resident', '/sos', 'sos'], ['admin1', '/sos', 'sos admin editor'], ['accountant', '/invoices', 'invoices'],
+  ['admin1', '/audit', 'audit'], ['guard', '/visitors', 'guard visitors'], ['resident', '/sos', 'sos'], ['resident', '/helpers', 'helpers resident'], ['guard', '/helpers', 'helpers guard'], ['admin1', '/helpers', 'helpers admin'], ['admin1', '/sos', 'sos admin editor'], ['accountant', '/invoices', 'invoices'],
 ];
 
 test.describe('accessibility checks (axe, WCAG A and AA)', () => {

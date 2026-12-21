@@ -159,6 +159,21 @@ service cloud.firestore {
       // Phase 19: the person who wrote a notice may read it back. The push sender uses this to check it is real.
       allow get: if isMemberOf(sid) && resource.data.by == request.auth.uid;
 
+      // Phase 21: the guard tells a resident their helper arrived. It must point at a helper log row the same write creates,
+      // an 'in' row for that resident's helper.
+      allow create: if isGuardOf(sid)
+        && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
+        && request.resource.data.type == 'helperArrival'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.readBy == []
+        && request.resource.data.createdAt == request.time
+        && shortText(request.resource.data.title, 120)
+        && request.resource.data.body is string && request.resource.data.body.size() <= 300
+        && request.resource.data.complaintId is string && request.resource.data.complaintId.size() > 0 && request.resource.data.complaintId.size() <= 40
+        && existsAfter(helperLogPath(sid, request.resource.data.complaintId))
+        && getAfter(helperLogPath(sid, request.resource.data.complaintId)).data.result == 'in'
+        && request.resource.data.audience == 'uid:' + getAfter(helperLogPath(sid, request.resource.data.complaintId)).data.owner;
+
       // Phase 20: SOS. Any signed-in member except a visitor tells the admin, facility manager and guard. The id carries the
       // responder role, the person and a 2-minute slot, so pressing again inside 2 minutes is refused (no flooding).
       allow create: if isMemberOf(sid) && me().role in ['resident', 'societyAdmin', 'facility', 'guard', 'accountant', 'maintenance']
@@ -395,6 +410,59 @@ service cloud.firestore {
         && request.resource.data.passId is string && request.resource.data.passId.size() <= 60
         && request.resource.data.visitorName is string && request.resource.data.visitorName.size() <= 60
         && (!('reason' in request.resource.data) || (request.resource.data.reason is string && request.resource.data.reason.size() <= 80));
+      allow update, delete: if false;
+    }
+
+    // ---- Domestic helpers (Phase 21) ----
+    // A resident registers a helper (maid, driver, cook). The document id IS the 6-digit pass code, so two helpers can never share
+    // a code: a second create on an existing id is an update, which the rules below refuse. The guard logs in/out by typing the code.
+    function helperPath(sid, id) { return /databases/$(database)/documents/societies/$(sid)/helpers/$(id); }
+    function helperLogPath(sid, id) { return /databases/$(database)/documents/societies/$(sid)/helperLog/$(id); }
+    match /societies/{sid}/helpers/{hid} {
+      allow get, list: if canManage(sid) || isGuardOf(sid) || (isMemberOf(sid) && resource.data.createdBy == request.auth.uid);
+      allow create: if isResidentOf(sid)
+        && hid.matches('^[0-9]{6}$')
+        && request.resource.data.keys().hasOnly(['name', 'kind', 'phone', 'code', 'flat', 'createdBy', 'createdByName', 'active', 'createdAt'])
+        && request.resource.data.keys().hasAll(['name', 'kind', 'phone', 'code', 'flat', 'createdBy', 'createdByName', 'active', 'createdAt'])
+        && request.resource.data.code == hid
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdByName == me().name
+        && request.resource.data.flat == me().flat
+        && request.resource.data.active == true
+        && shortText(request.resource.data.name, 60)
+        && request.resource.data.kind in ['maid', 'driver', 'cook', 'cleaner', 'nanny', 'other']
+        && request.resource.data.phone is string && request.resource.data.phone.matches('^[0-9+ ()-]{0,20}$')
+        && request.resource.data.createdAt == request.time;
+      // The owner stops or resumes a helper, or fixes the name or phone. Nothing else, and never the code.
+      allow update: if isMemberOf(sid) && resource.data.createdBy == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'name', 'phone'])
+        && request.resource.data.active is bool
+        && shortText(request.resource.data.name, 60)
+        && request.resource.data.phone is string && request.resource.data.phone.matches('^[0-9+ ()-]{0,20}$');
+      allow delete: if false;
+    }
+
+    // Helper log: written by the guard only, never changed. A resident reads the rows of their own helpers.
+    match /societies/{sid}/helperLog/{lid} {
+      allow get, list: if canManage(sid) || isGuardOf(sid) || (isMemberOf(sid) && resource.data.owner == request.auth.uid);
+      allow create: if isGuardOf(sid)
+        && request.resource.data.keys().hasOnly(['helperId', 'helperName', 'kind', 'flat', 'owner', 'guardUid', 'guardName', 'result', 'reason', 'at'])
+        && request.resource.data.keys().hasAll(['helperId', 'helperName', 'kind', 'flat', 'owner', 'guardUid', 'guardName', 'result', 'reason', 'at'])
+        && request.resource.data.guardUid == request.auth.uid
+        && request.resource.data.guardName == me().name
+        && request.resource.data.at == request.time
+        && request.resource.data.result in ['in', 'out', 'denied']
+        && request.resource.data.helperId is string && request.resource.data.helperId.size() >= 1 && request.resource.data.helperId.size() <= 12
+        && shortText(request.resource.data.helperName, 60)
+        && request.resource.data.kind is string && request.resource.data.kind.size() <= 12
+        && request.resource.data.flat is string && request.resource.data.flat.size() <= 20
+        && request.resource.data.reason is string && request.resource.data.reason.size() <= 80
+        && (request.resource.data.result == 'denied'
+          // in and out only for a helper that exists, is not stopped, and belongs to the flat/owner named in the row
+          || (exists(helperPath(sid, request.resource.data.helperId))
+            && get(helperPath(sid, request.resource.data.helperId)).data.active == true
+            && get(helperPath(sid, request.resource.data.helperId)).data.createdBy == request.resource.data.owner
+            && get(helperPath(sid, request.resource.data.helperId)).data.flat == request.resource.data.flat));
       allow update, delete: if false;
     }
 

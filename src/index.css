@@ -356,3 +356,10 @@ html[data-text='xlarge'] body { zoom: 1.3; }
 .sos-fail { color: #b3261e; }
 :root[data-theme='dark'] .sos-link, :root[data-theme='dark'] .sos-fail { color: #ff8a80; border-color: #ff8a80; }
 :root[data-theme='dark'] .sos-warn { border-left-color: #ff8a80; }
+
+/* Helpers (Phase 21) */
+.helper-list { display: grid; gap: 10px; }
+.helper-card { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.helper-card p { margin: 0; }
+.helper-code { font-size: 1.4rem; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
+.helper-result { display: flex; flex-direction: column; gap: 8px; padding: 8px 0; }

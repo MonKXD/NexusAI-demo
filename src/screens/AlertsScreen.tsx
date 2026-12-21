@@ -38,7 +38,7 @@ export function AlertsScreen() {
             const unread = !!me && !n.readBy.includes(me.uid);
             return (
               <li key={n.id}>
-                <Link to={n.type === 'leakAlert' || n.type === 'waterAlert' || n.type === 'tankSoon' ? '/water' : n.type === 'powerAlert' ? '/electricity' : n.type === 'deviceAlert' ? '/devices' : n.type === 'paymentReminder' ? '/payments' : n.type === 'fireAlert' || n.type === 'sosAlert' ? '/alerts' : n.type === 'cameraAlert' || n.type === 'motionAlert' ? '/cameras' : `/complaint/${n.complaintId}`} className="complaint-row" onClick={() => open(n)}>
+                <Link to={n.type === 'leakAlert' || n.type === 'waterAlert' || n.type === 'tankSoon' ? '/water' : n.type === 'powerAlert' ? '/electricity' : n.type === 'deviceAlert' ? '/devices' : n.type === 'paymentReminder' ? '/payments' : n.type === 'fireAlert' || n.type === 'sosAlert' ? '/alerts' : n.type === 'helperArrival' ? '/helpers' : n.type === 'cameraAlert' || n.type === 'motionAlert' ? '/cameras' : `/complaint/${n.complaintId}`} className="complaint-row" onClick={() => open(n)}>
                   <span className="row">
                     <strong>{n.title}</strong>
                     {unread && <span className="chip">{t('New')}</span>}
