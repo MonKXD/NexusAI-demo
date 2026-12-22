@@ -1,32 +1,47 @@
-import { collection, deleteDoc, doc, onSnapshot, setDoc, query, serverTimestamp, where, writeBatch, type Timestamp } from 'firebase/firestore';
+import { collection, deleteDoc, runTransaction, doc, onSnapshot, setDoc, query, serverTimestamp, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import type { Profile } from '../auth/types';
 import { addAudit } from '../audit/service';
 import { commitOfflineSafe } from '../data/service';
 import { getFirebase } from '../firebase/config';
 import { sendPushAll } from '../push/send';
-import { MAX_NUMBERS, REPLY_SLOTS, SOS_ROLES, checkNumber, locId, parseSosId, replyId, replyNotice, round5, sosDocId, sosSlot, sosText, validLoc, type EmergencyNumber, type SosLocation, type SosReply } from './types';
+import { SOS_SLOT_MS, MAX_NUMBERS, REPLY_SLOTS, SOS_ROLES, checkNumber, locId, parseSosId, replyId, replyNotice, round5, sosDocId, sosSlot, sosText, validLoc, type EmergencyNumber, type SosLocation, type SosReply } from './types';
+
+/** The neighbouring slot to try once if the server refuses ours: the next one late in a slot (a press that crossed the boundary), else the previous one (a phone clock running ahead). */
+export const altSlot = (now: number): number => {
+  const slot = sosSlot(now);
+  return now - slot * SOS_SLOT_MS >= SOS_SLOT_MS / 2 ? slot + 1 : slot - 1;
+};
 
 /**
- * Tells the admin, facility manager and guard. Returns how many roles were told (0 = nothing was saved).
+ * Tells the admin, facility manager and guard. Returns how many roles were told (0 = nothing was saved) and the 2-minute slot that worked.
  * It never queues for later: an SOS that arrives an hour late is worse than none, so while offline it fails at once.
+ * The server decides the slot from its own clock, so if ours is refused we try the neighbouring slot once.
  */
-export async function raiseSos(me: Profile, now = Date.now(), timeoutMs = 10_000): Promise<number> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 0;
+export async function raiseSosSlot(me: Profile, now = Date.now(), timeoutMs = 10_000): Promise<{ count: number; slot: number }> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { count: 0, slot: sosSlot(now) };
   const { db } = getFirebase();
   const text = sosText(me);
   const ids: string[] = [];
-  const tasks = SOS_ROLES.map(async (role) => {
-    const id = sosDocId(role, me.uid, now);
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'societies', me.societyId, 'notifications', id), { audience: `role:${role}`, type: 'sosAlert', ...text, complaintId: '', by: me.uid, readBy: [], createdAt: serverTimestamp() });
+  const slots: number[] = [];
+  const tryOne = async (role: string, at: number): Promise<boolean> => {
+    const id = sosDocId(role, me.uid, at);
+    const data = { audience: `role:${role}`, type: 'sosAlert', ...text, complaintId: '', by: me.uid, readBy: [], createdAt: serverTimestamp() };
     try {
-      await Promise.race([batch.commit(), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), timeoutMs))]);
+      // A transaction goes straight to the server (it never waits in the offline write queue, and a refusal does not hold up the next try).
+      await Promise.race([runTransaction(db, async (tx) => { tx.set(doc(db, 'societies', me.societyId, 'notifications', id), data); }), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), timeoutMs))]);
       ids.push(id);
-    } catch { /* refused (pressed again within 2 minutes) or not confirmed */ }
-  });
-  await Promise.all(tasks);
+      slots.push(sosSlot(at));
+      return true;
+    } catch { return false; /* refused (pressed again within 2 minutes, or our clock is off) or not confirmed */ }
+  };
+  const alt = altSlot(now) * SOS_SLOT_MS;
+  await Promise.all(SOS_ROLES.map(async (role) => { if (!(await tryOne(role, now))) await tryOne(role, alt); }));
   sendPushAll(me.societyId, ids);
-  return ids.length;
+  return { count: ids.length, slot: slots[0] ?? sosSlot(now) };
+}
+
+export async function raiseSos(me: Profile, now = Date.now(), timeoutMs = 10_000): Promise<number> {
+  return (await raiseSosSlot(me, now, timeoutMs)).count;
 }
 
 export function watchEmergency(me: Profile, cb: (l: EmergencyNumber[]) => void, onError: (e: Error) => void) {

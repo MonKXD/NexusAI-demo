@@ -23,6 +23,7 @@ import { P27E } from './p27e';
 import { P27F } from './p27f';
 import { P32A } from './p32a';
 import { P32B } from './p32b';
+import { P33 } from './p33';
 
 const ROWS = [...ROWS1, ...ROWS2, ...ROWS3, ...ROWS4];
 const SOUTH = [...SOUTH1, ...SOUTH2, ...SOUTH3];
@@ -33,7 +34,7 @@ const east = (col: number): Record<string, string> => ({ ...Object.fromEntries(E
 const core = (col: number): Record<string, string> => Object.fromEntries(CORE8.map((r) => [r[0], r[col]]));
 /** Phase 27 phrases for the Phase 19-26 screens. Columns: English, hi, gu, mr, ta, te, kn, ml, bn, pa, or, ur. */
 export const ROWS27 = [...P27A, ...P27B, ...P27C, ...P27D, ...P27E, ...P27F];
-export const ROWS32 = [...P32A, ...P32B];
+export const ROWS32 = [...P32A, ...P32B, ...P33];
 const p27 = (col: number): Record<string, string> => Object.fromEntries([...ROWS27, ...ROWS32].map((r) => [r[0], r[col]]));
 export const DICTS: Record<LangCode, Record<string, string>> = {
   en: {}, hi: { ...p27(1), ...withRows(hi, 1) }, gu: { ...p27(2), ...withRows(gu, 2) }, mr: { ...p27(3), ...withRows(mr, 3) },

@@ -33,3 +33,9 @@
 - Opening the map is recorded in the Audit log ("Opened a shared SOS location"). The record is best effort, so a responder is never blocked from reaching the map in an emergency.
 - Untested: GPS accuracy on real phones, indoor accuracy, and opening the link inside the Android, Windows and iOS app shells. Opening the map link sends the coordinates to the map provider (Google Maps).
 - Hidden after an hour is not the same as erased: the saved position stays in the database until you tap Stop sharing or an admin clears old data.
+
+## Wrong phone clock (Phase 33)
+- The server decides which 2-minute slot an SOS belongs to. If the phone sends the wrong slot (a press that crosses a slot boundary, or a phone clock a little off), the app tries the neighbouring slot once before giving up. Pressing twice in the same slot is still refused.
+- If both tries are refused, the "SOS was NOT sent" box also says the phone date or time may be wrong and asks the person to set them to automatic. The app cannot tell this apart from a second press, so the wording says "if you did not press SOS in the last 2 minutes".
+- The retry uses a direct server request instead of the offline write queue, because a refused queued write blocked the second try. It needs internet, as SOS already did.
+- **Untested:** real phones with wrong clocks, and slow networks. Only a clock up to about one slot off is fixed; a badly wrong clock still fails and shows the hint.

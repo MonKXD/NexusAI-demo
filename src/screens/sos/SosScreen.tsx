@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Profile } from '../../auth/types';
 import { useT } from '../../i18n/I18nProvider';
-import { raiseSos, saveEmergency, watchEmergency } from '../../sos/service';
+import { ClockHint } from './ClockHint';
+import { raiseSosSlot, saveEmergency, watchEmergency } from '../../sos/service';
 import { MAX_NUMBERS, NATIONAL, checkNumber, sosSlot, telHref, timings, type EmergencyNumber } from '../../sos/types';
 import { useMe } from '../complaints/shared';
 import { WhoIsComing, useSosReplies } from './SosReplies';
@@ -42,7 +43,7 @@ function Inner({ me }: { me: Profile }) {
       setPhase('sending');
       const now = Date.now();
       setSentSlot(sosSlot(now));
-      void raiseSos(me, now).then((n) => { setPhase(n > 0 ? 'sent' : 'failed'); }).catch(() => setPhase('failed'));
+      void raiseSosSlot(me, now).then((r) => { setSentSlot(r.slot); setPhase(r.count > 0 ? 'sent' : 'failed'); }).catch(() => setPhase('failed'));
       return;
     }
     const id = setTimeout(() => setLeft((l) => l - 1), 1000);
@@ -96,6 +97,7 @@ function Inner({ me }: { me: Profile }) {
         {phase === 'failed' && (
           <div role="alert" className="sos-fail">
             <p><strong>{t('SOS was NOT sent.')}</strong> {t('Check your internet connection, or you may have already sent one in the last 2 minutes. Call the numbers above now.')}</p>
+            <ClockHint />
             <button type="button" className="btn ghost" onClick={() => setPhase('idle')}>{t('Back')}</button>
           </div>
         )}
