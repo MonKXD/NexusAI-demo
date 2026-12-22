@@ -12,6 +12,7 @@ import { getFirebase } from '../firebase/config';
 import type { Profile, Society } from '../auth/types';
 import { summariseDevices, type DeviceDoc } from '../sensors/overview';
 import { useNotices } from '../data/NoticesProvider';
+import { alertLink, canShowIn3D } from '../twin/focus';
 import { formatWhen, type Complaint } from '../data/types';
 import { watchInvoices } from '../payments/service';
 import { rupees, todayStr, totals, type Invoice } from '../payments/types';
@@ -127,6 +128,7 @@ function LatestNotices() {
   const tr = useT();
   const notices = useNotices();
   const latest = notices?.notices?.slice(0, 3) ?? [];
+  const me = useMe();
   return (
     <section className="card" aria-labelledby="latest-h">
       <div className="row"><h2 id="latest-h">{tr('Latest notices')}</h2><Link to="/alerts">{tr('See all')}</Link></div>
@@ -134,7 +136,7 @@ function LatestNotices() {
       {latest.length === 0 && notices?.notices && <p className="muted">{tr('No notices yet.')}</p>}
       <ul className="plain-list">
         {latest.map((n) => (
-          <li key={n.id}><strong>{n.title}</strong><br /><span className="muted small">{n.body} · {formatWhen(n.createdAt)}</span></li>
+          <li key={n.id}><strong>{n.title}</strong><br /><span className="muted small">{n.body} · {formatWhen(n.createdAt)}</span>{me && canShowIn3D(n.type, me.role) && <><br /><Link className="btn ghost" to={alertLink(n.type as 'leakAlert', n.createdAt, n.by)}>{tr('Show in 3D')}</Link></>}</li>
         ))}
       </ul>
     </section>

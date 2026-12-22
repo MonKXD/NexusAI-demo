@@ -6,6 +6,7 @@ import { chooseCurrent, fireView } from '../sensors/types';
 import { formatWhen } from '../data/types';
 import { useMe } from './complaints/shared';
 import { useT } from '../i18n/I18nProvider';
+import { alertLink, canShowIn3D } from '../twin/focus';
 import { ReplyBar, useSosReplies } from './sos/SosReplies';
 import { useSosLocations } from './sos/SosLocation';
 
@@ -30,6 +31,7 @@ export function AlertsScreen() {
         <div className="row"><h2 id="fire-h">{t('Fire status')}</h2><SourceChip s={sensors} /></div>
         <strong className={`big tone-${fire.tone}`} aria-label={fire.aria}>{fire.label}</strong>
         <p className="muted small">A status is only shown from a current sensor reading. With no reading it stays "--", never "safe".</p>
+        {fire.tone === 'alarm' && me && canShowIn3D('fireAlert', me.role) && <Link className="btn ghost" to={alertLink('fireAlert', new Date())}>{t('Show in 3D')}</Link>}
         <button type="button" className="btn ghost" onClick={() => sensors?.startTest()} disabled={!sensors}>{t('Run fire alarm test')}</button>
         <p className="muted small">The test only plays the alarm screen and sound on this device. It is labelled TEST and alerts nobody else.</p>
       </section>
@@ -50,6 +52,7 @@ export function AlertsScreen() {
                   </span>
                   <span className="muted small">{n.body} · {formatWhen(n.createdAt)}</span>
                 </Link>
+                {me && canShowIn3D(n.type, me.role) && <Link className="btn ghost" to={alertLink(n.type as 'leakAlert', n.createdAt, n.by)} onClick={() => open(n)}>{t('Show in 3D')}</Link>}
                 {me && n.type === 'sosAlert' && <ReplyBar me={me} noticeId={n.id} replies={replies} locs={locs} />}
               </li>
             );

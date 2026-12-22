@@ -1,6 +1,7 @@
 import { useT } from '../../i18n/I18nProvider';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ALERT_LABEL, alertTarget, parseAlert, type AlertTarget } from '../../twin/focus';
 import { watchAmenities, watchCounts } from '../../amenities/service';
 import { localDate, type Amenity } from '../../amenities/types';
 import { watchGates } from '../../gates/service';
@@ -35,6 +36,7 @@ function Inner({ me }: { me: Profile }) {
   const [blocks, setBlocks] = useState<Block[] | null>(null);
   const [flats, setFlats] = useState<Flat[] | null>(null);
   const [dir, setDir] = useState<DirEntry[]>([]);
+  const [dirReady, setDirReady] = useState(false);
   const [bills, setBills] = useState<Invoice[]>([]);
   const [amenities, setAmenities] = useState<Amenity[]>([]);
   const [parking, setParking] = useState<ParkingSlot[]>([]);
@@ -63,7 +65,7 @@ function Inner({ me }: { me: Profile }) {
 
   useEffect(() => watchBlocks(me, setBlocks, () => setBlocks([])), [me.uid]);
   useEffect(() => watchFlats(me, setFlats, () => setFlats([])), [me.uid]);
-  useEffect(() => watchDirectory(me, setDir, () => setDir([])), [me.uid]);
+  useEffect(() => watchDirectory(me, (d) => { setDir(d); setDirReady(true); }, () => { setDir([]); setDirReady(true); }), [me.uid]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []); // keeps "open now" and gate waits current
   const today = localDate(new Date(now));
   useEffect(() => watchAmenities(me, setAmenities, () => setAmenities([])), [me.uid]);
@@ -118,6 +120,28 @@ function Inner({ me }: { me: Profile }) {
   useEffect(() => { scene.current?.setSelected(selected); }, [selected, layout]);
   useEffect(() => { scene.current?.setNight(night); }, [night, ready]);
   useEffect(() => { scene.current?.setLight(light); }, [light, ready]);
+
+  // "Show in 3D" from an alert: fly to its flat or facility, or show everything with a note when it has no place.
+  const loc = useLocation();
+  const nav = useNavigate();
+  const alert = useMemo(() => parseAlert(loc.search), [loc.search]);
+  const [alertSeen, setAlertSeen] = useState<AlertTarget | null>(null);
+  const flown = useRef('');
+  useEffect(() => {
+    if (!alert) { setAlertSeen(null); flown.current = ''; return; }
+    if (!ready || blocks === null || flats === null || layout.flats.length === 0) return;
+    if (alert.type === 'sosAlert' && alert.by && !dirReady) return; // wait for the directory: it tells us the sender's flat
+    const senderFlat = dir.find((d) => d.uid === alert.by)?.flat ?? null;
+    const target = alertTarget(alert, senderFlat, layout, facilities.some((f) => f.kind === 'tank'));
+    const key = `${loc.search}|${target.kind === 'none' ? '' : target.id}`;
+    if (flown.current === key) return;
+    flown.current = key;
+    setAlertSeen(target);
+    if (target.kind === 'none') { scene.current?.showAll(); setSelected(null); return; }
+    scene.current?.focusOn(target.id);
+    setSelected(target.id);
+  }, [alert, ready, blocks, flats, layout, facilities, dir, dirReady, loc.search]);
+  const closeAlert = () => { scene.current?.showAll(); setSelected(null); nav('/twin', { replace: true }); };
   const [moving, setMoving] = useState(false);
   useEffect(() => { setMoving(!!scene.current?.isMoving); }, [light, ready, layout]);
   const toggleLight = () => setLight((v) => { try { localStorage.setItem('nexus.twin.light', v ? '0' : '1'); } catch { /* not saved */ } return !v; });
@@ -195,6 +219,13 @@ function Inner({ me }: { me: Profile }) {
       </div>
 
       <div className="twin-left">
+        {alert && alertSeen && (
+          <section className="twin-panel" role="status" aria-label={tr('Alert shown in 3D')}>
+            <div className="row"><h2>{tr(ALERT_LABEL[alert.type])}</h2><span className="chip bad">{alert.at ? new Date(alert.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : tr('Time not known')}</span></div>
+            {alertSeen.kind === 'none' && <p className="small">{alert.type === 'sosAlert' ? tr('We could not find the sender\'s flat in the 3D view. The whole society is shown.') : tr('This alert has no place, so the whole society is shown.')}</p>}
+            <button type="button" className="btn ghost" onClick={closeAlert}>{tr('Close alert')}</button>
+          </section>
+        )}
         {shownFac && live && (
           <section className="twin-panel" aria-label={tr('Card for {title}', { title: shownFac.title })}>
             <div className="row"><h2>{shownFac.title}</h2><span className={`chip ${live.tone === 'muted' ? '' : live.tone}`}>{tr('Live')}</span></div>

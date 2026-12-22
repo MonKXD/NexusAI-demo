@@ -1,7 +1,7 @@
 import {
   ACESFilmicToneMapping, AmbientLight, BoxGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DirectionalLight, EdgesGeometry, Fog, Group, HemisphereLight,
   IcosahedronGeometry, InstancedMesh, LineBasicMaterial, LineSegments, Material, Matrix4, Mesh, MeshStandardMaterial, Object3D, PCFSoftShadowMap, PerspectiveCamera,
-  PlaneGeometry, PMREMGenerator, Quaternion, Raycaster, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, Texture, Vector2, Vector3, WebGLRenderer,
+  MeshBasicMaterial, PlaneGeometry, PMREMGenerator, RingGeometry, Quaternion, Raycaster, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, Texture, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -115,6 +115,8 @@ export class TwinScene {
   private colourMap: Map<string, number> | null = null;
   private cw = 0; // width of the towers' layout, for the compound wall
   private facLabels: { el: HTMLElement; at: Vector3 }[] = [];
+  private rest: { pos: Vector3; target: Vector3 } | null = null;
+  private pulse: { mesh: Mesh; base: number; raf: number } | null = null;
 
   constructor(private host: HTMLElement, private ev: SceneEvents) {
     this.renderer = new WebGLRenderer({ antialias: true });
@@ -151,6 +153,7 @@ export class TwinScene {
     this.controls.enableDamping = false;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.06;
     this.controls.addEventListener('change', () => this.draw());
+    this.controls.addEventListener('start', () => cancelAnimationFrame(this.flyRaf)); // a touch or drag takes over from a flight
 
     const el = this.renderer.domElement;
     el.addEventListener('pointermove', this.move);
@@ -350,6 +353,7 @@ export class TwinScene {
     this.controls.target.copy(this.center);
     this.controls.minDistance = 4; this.controls.maxDistance = dist * 3;
     const rest = new Vector3(this.center.x - dist * 0.2, this.center.y + dist * 0.55, dist * 0.95);
+    this.rest = { pos: rest.clone(), target: this.center.clone() };
     if (this.ev.intro && !this.introDone && l.flats.length) {
       this.introDone = true;
       this.fly(rest.clone().multiplyScalar(1).add(new Vector3(-dist * 0.35, dist * 0.55, dist * 0.7)), rest);
@@ -359,6 +363,64 @@ export class TwinScene {
       this.draw();
     }
   }
+
+
+  private flyRaf = 0;
+  /** Smooth move of the camera and what it looks at. With less-motion on (or `jump`) it just goes there. */
+  private flyCamera(pos: Vector3, target: Vector3, jump = false) {
+    cancelAnimationFrame(this.flyRaf); cancelAnimationFrame(this.raf);
+    if (jump || this.reduced) { this.camera.position.copy(pos); this.controls.target.copy(target); this.controls.update(); this.draw(); return; }
+    const p0 = this.camera.position.clone(), t0 = this.controls.target.clone(), start = performance.now(), ms = 1400;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - start) / ms), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      this.camera.position.lerpVectors(p0, pos, e);
+      this.controls.target.lerpVectors(t0, target, e);
+      this.controls.update();
+      this.renderer.render(this.scene, this.camera); this.placeLabels();
+      if (k < 1) this.flyRaf = requestAnimationFrame(step);
+    };
+    this.flyRaf = requestAnimationFrame(step);
+  }
+
+  /** Fly to a flat or facility and put a pulsing ring on it. False if we do not have it (nothing moves). */
+  focusOn(id: string, jump = false): boolean {
+    const fac = isFacilityId(id) ? this.facs.find((x) => x.id === id) : undefined;
+    const f = fac ? undefined : this.flats[this.index.get(id) ?? -1];
+    if (!fac && !f) return false;
+    const at = fac ? new Vector3(fac.x, Math.max(fac.h, 0.6) / 2, fac.z) : new Vector3(f!.x, f!.y, f!.z + 0.1);
+    const pos = fac ? at.clone().add(new Vector3(9, Math.max(fac.h, 2) * 0.6 + 3, 9)) : at.clone().add(new Vector3(0, 0.9, 7));
+    this.flyCamera(pos, at, jump);
+    this.setPulse(at, fac ? Math.max(fac.w, fac.d) * 0.7 + 0.8 : Math.max(f!.w, f!.h) * 0.75);
+    return true;
+  }
+  /** Back to the whole-society view. */
+  showAll(jump = false) {
+    this.setPulse(null, 0);
+    if (this.rest) this.flyCamera(this.rest.pos, this.rest.target, jump);
+  }
+  private setPulse(at: Vector3 | null, size: number) {
+    if (this.pulse) { cancelAnimationFrame(this.pulse.raf); this.scene.remove(this.pulse.mesh); this.pulse.mesh.geometry.dispose(); (this.pulse.mesh.material as Material).dispose(); this.pulse = null; }
+    if (!at) { this.draw(); return; }
+    const mesh = new Mesh(new RingGeometry(0.82, 1, 48), new MeshBasicMaterial({ color: 0xe0482f, transparent: true, opacity: 0.9, depthTest: false }));
+    mesh.renderOrder = 10; mesh.position.copy(at); mesh.scale.setScalar(size);
+    this.scene.add(mesh);
+    const pulse = { mesh, base: size, raf: 0 };
+    this.pulse = pulse;
+    if (this.reduced) { this.draw(); return; } // less motion: a still ring
+    const tick = (now: number) => {
+      const k = (now % 1200) / 1200;
+      mesh.scale.setScalar(pulse.base * (1 + 0.5 * k));
+      (mesh.material as MeshBasicMaterial).opacity = 0.9 * (1 - k);
+      mesh.lookAt(this.camera.position);
+      this.renderer.render(this.scene, this.camera); this.placeLabels();
+      pulse.raf = requestAnimationFrame(tick);
+    };
+    pulse.raf = requestAnimationFrame(tick);
+  }
+  /** True while a ring is shown, for tests. */
+  get pulsing() { return !!this.pulse; }
+  /** Where the camera is looking right now, for tests. */
+  get lookingAt() { return this.controls.target.clone(); }
 
   /** A short, calm camera move from high and far to the resting view. */
   private fly(from: Vector3, to: Vector3) {
@@ -596,7 +658,7 @@ export class TwinScene {
   }
 
   dispose() {
-    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.anim); this.moving = false;
+    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.anim); cancelAnimationFrame(this.flyRaf); this.setPulse(null, 0); this.moving = false;
     window.matchMedia?.('(prefers-reduced-motion: reduce)')?.removeEventListener?.('change', this.onReduce);
     this.obs.disconnect();
     const el = this.renderer.domElement;
