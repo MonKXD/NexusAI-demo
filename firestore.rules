@@ -192,6 +192,34 @@ service cloud.firestore {
         && getAfter(parcelPath(sid, request.resource.data.complaintId)).data.status == 'waiting'
         && request.resource.data.audience == 'uid:' + getAfter(parcelPath(sid, request.resource.data.complaintId)).data.ownerUid;
 
+      // Phase 36: lost and found. A new post tells every resident; closing someone else's post tells the person who posted it.
+      allow create: if request.resource.data.type == 'lostFoundNew'
+        && (isResidentOf(sid) || isGuardOf(sid) || isSocietyAdminOf(sid))
+        && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.readBy == []
+        && request.resource.data.createdAt == request.time
+        && shortText(request.resource.data.title, 120)
+        && request.resource.data.body is string && request.resource.data.body.size() <= 300
+        && request.resource.data.complaintId is string && request.resource.data.complaintId.size() > 0 && request.resource.data.complaintId.size() <= 40
+        && request.resource.data.audience == 'role:resident'
+        && existsAfter(lostPath(sid, request.resource.data.complaintId))
+        && getAfter(lostPath(sid, request.resource.data.complaintId)).data.createdBy == request.auth.uid
+        && getAfter(lostPath(sid, request.resource.data.complaintId)).data.status == 'open';
+      allow create: if request.resource.data.type == 'lostFoundReturned'
+        && (isResidentOf(sid) || isGuardOf(sid) || isSocietyAdminOf(sid))
+        && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.readBy == []
+        && request.resource.data.createdAt == request.time
+        && shortText(request.resource.data.title, 120)
+        && request.resource.data.body is string && request.resource.data.body.size() <= 300
+        && request.resource.data.complaintId is string && request.resource.data.complaintId.size() > 0 && request.resource.data.complaintId.size() <= 40
+        && existsAfter(lostPath(sid, request.resource.data.complaintId))
+        && getAfter(lostPath(sid, request.resource.data.complaintId)).data.status == 'returned'
+        && getAfter(lostPath(sid, request.resource.data.complaintId)).data.createdBy != request.auth.uid
+        && request.resource.data.audience == 'uid:' + getAfter(lostPath(sid, request.resource.data.complaintId)).data.createdBy;
+
       // Phase 25: a phone alert for a new event, written in the same batch as the event.
       allow create: if request.resource.data.type == 'eventNew'
         && (canManage(sid) || isFacilityOf(sid))
@@ -539,6 +567,36 @@ service cloud.firestore {
             && request.resource.data.collectedBy == me().name);
       // A resident can cancel a parcel they expected that has not arrived yet.
       allow delete: if isResidentOf(sid) && resource.data.ownerUid == request.auth.uid && resource.data.status == 'expected';
+    }
+
+    // Phase 36: lost and found board. Anyone who can browse reads it. Residents, the guard and the admin post. The poster, the guard
+    // and the admin mark an item returned; the poster or the admin remove a post.
+    function lostPath(sid, id) { return /databases/$(database)/documents/societies/$(sid)/lostFound/$(id); }
+    function lostKeys() { return ['kind', 'title', 'description', 'place', 'date', 'keptAt', 'photo', 'status', 'createdBy', 'createdByName', 'createdAt', 'closedAt', 'closedBy']; }
+    match /societies/{sid}/lostFound/{lid} {
+      allow get, list: if canBrowse(sid);
+      allow create: if (isResidentOf(sid) || isGuardOf(sid) || isSocietyAdminOf(sid))
+        && request.resource.data.keys().hasOnly(lostKeys()) && request.resource.data.keys().hasAll(lostKeys())
+        && request.resource.data.kind in ['lost', 'found']
+        && shortText(request.resource.data.title, 60)
+        && request.resource.data.description is string && request.resource.data.description.size() <= 300
+        && request.resource.data.place is string && request.resource.data.place.size() <= 60
+        && (request.resource.data.date == '' || dateOk(request.resource.data.date))
+        && request.resource.data.keptAt is string && request.resource.data.keptAt.size() <= 40
+        && (request.resource.data.kind == 'found' || request.resource.data.keptAt == '')
+        && parcelPhotoOk(request.resource.data.photo)
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdByName == me().name
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.closedAt == null && request.resource.data.closedBy == '';
+      allow update: if resource.data.status == 'open' && request.resource.data.status == 'returned'
+        && (resource.data.createdBy == request.auth.uid || isGuardOf(sid) || isSocietyAdminOf(sid))
+        && isMemberOf(sid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closedAt', 'closedBy'])
+        && request.resource.data.closedAt == request.time
+        && request.resource.data.closedBy == me().name;
+      allow delete: if isMemberOf(sid) && (resource.data.createdBy == request.auth.uid || isSocietyAdminOf(sid));
     }
 
     match /societies/{sid}/helpers/{hid} {
