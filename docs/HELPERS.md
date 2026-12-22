@@ -7,6 +7,14 @@ A resident registers a helper (maid, driver, cook, cleaner, nanny, other). The a
 - **Admin**: read-only list of all helpers (without pass codes) and the recent gate log.
 - On **IN**, the resident gets a notice ("<name> (<type>) has arrived") and a phone alert if push is on.
 
+## Monthly attendance (Phase 31)
+- On **Helpers**, a resident picks a month (this month or any of the 11 before) and taps **Save as CSV (Excel)** or **Save as PDF (print)**. Only the resident's own helpers are included. The guard and admin do not see this card.
+- A day counts when the guard logged the helper **IN** at least once. The sheet shows a tick for each day present, the total days, the **total hours**, the weekday of each date, the helper's phone, and the **first IN and last OUT** time of each day. Hours are counted from the first IN to the last OUT, and only on days that have both (a day with no OUT adds 0 hours). A day with only an OUT, or only a refused entry, is not counted.
+- The CSV has the tick grid first (with phone, days and hours) and a times table below it (with weekday and hours). It opens in Excel and Google Sheets.
+- The PDF is a portrait A4 sheet made on the phone (nothing uploaded): days run down the page, each helper has a column with a tick and the IN-OUT times, Sundays are shaded, and a sign-off block (salary paid, date, signatures, notes) is at the end. Up to 4 helpers per page. Its font cannot draw Hindi, Gujarati or other scripts, so those letters show as "?". The CSV shows them correctly.
+- Times use the phone's own clock and time zone. They come from the guard's app, so a wrong guard-phone clock gives wrong times.
+- Untested: the downloads inside the Android, iOS and Windows app shells, Excel itself, printing the PDF, and a helper with a very long name.
+
 ## Photo (Phase 30)
 - The resident can **Add photo** (camera or gallery) on a helper's card, **Change photo** or **Remove photo**. Only the resident who added the helper can do this.
 - The photo is cut to a small square (up to 240 px, about 15 KB) on the phone and saved in its own record. No photo storage service is needed, so it stays free.

@@ -5,6 +5,7 @@ import { createHelper, findHelper, logMove, setHelperActive, watchHelperLog, wat
 import { KINDS, KIND_LABEL, checkHelper, cleanCode, daysThisMonth, entryDecision, isCode, lastMove, spaced, type Helper, type HelperRow, type Kind } from '../../helpers/types';
 import { formatWhen } from '../../data/types';
 import { useMe } from '../complaints/shared';
+import { AttendanceCard } from './AttendanceCard';
 import { GuardPhoto, PhotoEditor, useHelperPhotos } from './HelperPhoto';
 
 export function HelpersScreen() {
@@ -125,6 +126,7 @@ function Mine({ me, helpers, log }: { me: Profile; helpers: Helper[] | null; log
         </ul>
         <p className="muted small">{t('Give the code to your helper. The guard types it at the gate to log them in and out, and you get a notice when they arrive. Stop a pass if the code is lost or the helper leaves.')}</p>
       </section>
+      <AttendanceCard me={me} helpers={helpers} />
       <section className="card" aria-labelledby="ha-h">
         <h2 id="ha-h">{t('Add a helper')}</h2>
         <label className="field"><span>{t('Name')}</span><input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></label>

@@ -1,4 +1,4 @@
-import { Timestamp, collection, deleteDoc, doc, getDoc, setDoc, limit, onSnapshot, orderBy, query, serverTimestamp, where, writeBatch, type DocumentData } from 'firebase/firestore';
+import { Timestamp, collection, deleteDoc, doc, getDoc, getDocs, setDoc, limit, onSnapshot, orderBy, query, serverTimestamp, where, writeBatch, type DocumentData } from 'firebase/firestore';
 import type { Profile } from '../auth/types';
 import { commitOfflineSafe } from '../data/service';
 import { getFirebase } from '../firebase/config';
@@ -99,4 +99,10 @@ export async function removeHelperPhoto(me: Profile, h: Pick<Helper, 'id'>): Pro
 /** For the guard, after a valid code: the photo, or null when there is none (or it cannot be read). */
 export async function findHelperPhoto(societyId: string, code: string): Promise<string | null> {
   try { const s = await getDoc(doc(col(societyId, 'helperPhotos'), code)); const p = s.exists() ? s.data().photo : null; return isHelperPhoto(p) ? p : null; } catch { return null; }
+}
+
+/** Every gate entry for this resident's helpers (the app filters one month from it). A single-field query, so no index is needed. */
+export async function loadMyHelperLog(me: Profile): Promise<HelperRow[]> {
+  const s = await getDocs(query(col(me.societyId, 'helperLog'), where('owner', '==', me.uid)));
+  return s.docs.map((d) => toRow(d.id, d.data()));
 }
