@@ -1,3 +1,5 @@
+import { ReceiptButtons } from './ReceiptButtons';
+import { FundForm, ReceiptDetailsForm } from './ReceiptSetup';
 import { useT } from '../../i18n/I18nProvider';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
@@ -93,6 +95,7 @@ function Resident({ me, list, settings, today, run }: { me: Profile; list: Invoi
               <div className="receipt" role="group" aria-label={tr('Receipt for {title} {v2}', { title: i.title, v2: periodLabel(i.period) })}>
                 <strong>{tr('Receipt')}</strong>
                 <span className="small">{tr('Paid')}{i.paidAtMs ? ` on ${dateLabel(todayStr(i.paidAtMs))}` : ''}{i.reference ? ` · Ref ${i.reference}` : ''}</span>
+                <ReceiptButtons me={me} inv={i} all={list} />
               </div>
             ) : i.reference ? (
               <p className="small">{tr('Reference sent:')} <code>{i.reference}</code>{tr('. Waiting for the accountant to confirm.')}</p>
@@ -283,6 +286,9 @@ function InvoicesPart({ me, list, settings, today, run }: { me: Profile; list: I
         <button type="submit" className="btn">{tr('Add charge')}</button>
       </form>
 
+      <FundForm me={me} flatNames={flatNames} list={list} run={run} />
+      <ReceiptDetailsForm me={me} run={run} />
+
       <section className="card" aria-labelledby="all-h">
         <h2 id="all-h">{tr('All bills')}</h2>
         <div className="pills" role="group" aria-label={tr('Bill filter')}>
@@ -296,6 +302,7 @@ function InvoicesPart({ me, list, settings, today, run }: { me: Profile; list: I
               <div className="row"><strong>{tr('Flat')} {i.flat}</strong><StateChip i={i} today={today} /></div>
               <span className="small">{i.title} · {periodLabel(i.period)} · {rupees(i.amount)} {tr('· due')} {dateLabel(i.dueDate)}</span>
               {i.reference && <span className="small muted">{tr('Reference')} <code>{i.reference}</code></span>}
+              {i.status === 'paid' && <ReceiptButtons me={me} inv={i} all={list} />}
               <div className="chips">
                 {i.status === 'due' && <button type="button" className="btn" onClick={() => void run(() => markPaid(me, i), `Flat ${i.flat} marked paid.`)}>{tr('Mark paid')}</button>}
                 {i.status === 'paid' && <button type="button" className="btn ghost" onClick={() => void run(() => markUnpaid(me, i), `Flat ${i.flat} set back to unpaid.`)}>{tr('Undo paid')}</button>}

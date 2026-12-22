@@ -1,7 +1,7 @@
 // Maintenance payments are RECORDS ONLY. The app never moves money: a resident pays in their own UPI app,
 // types the transaction reference, and the accountant or admin confirms it.
 
-export type InvoiceKind = 'maintenance' | 'other';
+export type InvoiceKind = 'maintenance' | 'other' | 'fund';
 export type InvoiceState = 'paid' | 'overdue' | 'due';
 
 export interface Invoice {
@@ -19,6 +19,8 @@ export interface Invoice {
   /** What the resident typed after paying (never checked by the app). */
   reference: string;
   paidAtMs: number | null;
+  /** Uid of the accountant or admin who confirmed it (for the receipt). */
+  paidBy?: string;
 }
 
 export interface PaymentSettings { upiId: string; payeeName: string }
@@ -170,6 +172,27 @@ export function planMonthly(flats: string[], existing: Invoice[], period: string
   }
   return { bills, skipped, badNames };
 }
+
+/** A fund that every flat pays once (drainage, festival, repair…). A flat that already has the same fund for that month is skipped. */
+export function planFund(flats: string[], existing: Invoice[], title: string, period: string, amount: number, dueDate: string): { bills: NewBill[]; skipped: number; badNames: string[] } {
+  const name = title.trim();
+  const have = new Set(existing.filter((i) => i.kind === 'fund' && i.period === period && i.title.toLowerCase() === name.toLowerCase()).map((i) => i.flat.toLowerCase()));
+  const bills: NewBill[] = [];
+  const badNames: string[] = [];
+  let skipped = 0;
+  const seen = new Set<string>();
+  for (const f of flats) {
+    const key = f.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!isFlatName(f)) { badNames.push(f); continue; }
+    if (have.has(key)) { skipped++; continue; }
+    bills.push({ flat: f, period, kind: 'fund', title: name, amount, dueDate });
+  }
+  return { bills, skipped, badNames };
+}
+
+export interface ReceiptDetails { address: string; regNo: string; signerName: string; signerRole: string }
 
 export type InvoiceFilter = 'all' | InvoiceState | 'awaiting';
 export function filterInvoices(list: Invoice[], f: InvoiceFilter, q: string, today: string): Invoice[] {

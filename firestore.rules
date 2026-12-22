@@ -727,6 +727,19 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // What every receipt shows: the society's address and who signs. Members who can browse may read it; the books keep it.
+    match /societies/{sid}/settings/receipt {
+      allow get: if canBrowse(sid);
+      allow create, update: if keepsBooks(sid)
+        && request.resource.data.keys().hasOnly(['address', 'regNo', 'signerName', 'signerRole'])
+        && request.resource.data.keys().hasAll(['address', 'regNo', 'signerName', 'signerRole'])
+        && request.resource.data.address is string && request.resource.data.address.size() <= 160
+        && request.resource.data.regNo is string && request.resource.data.regNo.size() <= 40
+        && request.resource.data.signerName is string && request.resource.data.signerName.size() <= 60
+        && request.resource.data.signerRole is string && request.resource.data.signerRole.size() <= 40;
+      allow delete: if false;
+    }
+
     match /societies/{sid}/invoices/{iid} {
       allow get, list: if keepsBooks(sid) || (isResidentOf(sid) && resource.data.flat == me().flat);
 
@@ -736,7 +749,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll(['flat', 'period', 'kind', 'title', 'amount', 'dueDate', 'status', 'createdBy', 'createdAt'])
         && flatNameOk(request.resource.data.flat)
         && periodOk(request.resource.data.period)
-        && request.resource.data.kind in ['maintenance', 'other']
+        && request.resource.data.kind in ['maintenance', 'other', 'fund']
         && (request.resource.data.kind != 'maintenance' || iid == 'm_' + request.resource.data.period + '_' + request.resource.data.flat)
         && shortText(request.resource.data.title, 80)
         && request.resource.data.amount is int && request.resource.data.amount >= 1 && request.resource.data.amount <= 10000000

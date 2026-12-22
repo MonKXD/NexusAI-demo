@@ -59,6 +59,32 @@ describe('UPI settings', () => {
   it('nobody can delete it', async () => { await assertFails(deleteDoc(at('admin', 'societies/s1/settings/payments'))); });
 });
 
+describe('receipt details and fund bills', () => {
+  const det = { address: '1 Lake Road, Pune', regNo: 'REG/12', signerName: 'Meera Shah', signerRole: 'Treasurer' };
+  it('the admin and accountant save receipt details; members can read them', async () => {
+    await assertSucceeds(setDoc(at('admin', 'societies/s1/settings/receipt'), det));
+    await assertSucceeds(setDoc(at('acct', 'societies/s1/settings/receipt'), { ...det, address: '' }));
+    await assertSucceeds(getDoc(at('res', 'societies/s1/settings/receipt')));
+    await assertFails(getDoc(at('visitor', 'societies/s1/settings/receipt')));
+    await assertFails(getDoc(at('resS2', 'societies/s1/settings/receipt')));
+  });
+  it('others cannot change them, and extra, missing, long or non-text fields are refused; no delete', async () => {
+    for (const u of ['res', 'guard', 'fac', 'visitor', 'adminS2']) await assertFails(setDoc(at(u, 'societies/s1/settings/receipt'), det));
+    await assertFails(setDoc(at('acct', 'societies/s1/settings/receipt'), { ...det, extra: 1 }));
+    await assertFails(setDoc(at('acct', 'societies/s1/settings/receipt'), { address: 'x' }));
+    await assertFails(setDoc(at('acct', 'societies/s1/settings/receipt'), { ...det, address: 'x'.repeat(161) }));
+    await assertFails(setDoc(at('acct', 'societies/s1/settings/receipt'), { ...det, signerName: 5 }));
+    await assertSucceeds(setDoc(at('acct', 'societies/s1/settings/receipt'), det));
+    await assertFails(deleteDoc(at('admin', 'societies/s1/settings/receipt')));
+  });
+  it('the books create fund bills; a resident cannot', async () => {
+    await assertSucceeds(setDoc(at('acct', 'societies/s1/invoices/fund1'), bill({ kind: 'fund', title: 'Drainage fund' })));
+    await assertSucceeds(setDoc(at('admin', 'societies/s1/invoices/fund2'), bill({ kind: 'fund', title: 'Festival fund', createdBy: 'admin' })));
+    await assertFails(setDoc(at('res', 'societies/s1/invoices/fund3'), bill({ kind: 'fund', title: 'Free', createdBy: 'res' })));
+    await assertFails(setDoc(at('acct', 'societies/s1/invoices/fund4'), bill({ kind: 'tax', title: 'x' })));
+  });
+});
+
 describe('creating bills', () => {
   it('the accountant and the admin can bill a flat for a month with the fixed id', async () => {
     await assertSucceeds(setDoc(at('acct', 'societies/s1/invoices/m_2030-02_A-1'), bill({ period: '2030-02' })));

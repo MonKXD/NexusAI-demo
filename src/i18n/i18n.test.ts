@@ -206,7 +206,7 @@ describe('Phase 32 translations (SOS replies, SOS location, helper photo, monthl
     }
   });
   it('covers every t(\'...\') phrase in the new screens, and the photo and distance texts', () => {
-    const files = ['screens/sos/SosReplies.tsx', 'screens/sos/SosLocation.tsx', 'screens/helpers/HelperPhoto.tsx', 'screens/helpers/AttendanceCard.tsx', 'screens/sos/ClockHint.tsx', 'screens/parcels/ParcelsScreen.tsx'];
+    const files = ['screens/sos/SosReplies.tsx', 'screens/sos/SosLocation.tsx', 'screens/helpers/HelperPhoto.tsx', 'screens/helpers/AttendanceCard.tsx', 'screens/sos/ClockHint.tsx', 'screens/parcels/ParcelsScreen.tsx', 'screens/payments/ReceiptButtons.tsx', 'screens/payments/ReceiptSetup.tsx'];
     const keys = new Set<string>();
     for (const f of files) for (const m of readFileSync('src/' + f, 'utf8').matchAll(/\bt\(\s*(?:'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)")/g)) keys.add(unq(m[1] ?? m[2]));
     for (const m of readFileSync('src/helpers/photo.ts', 'utf8').matchAll(/new Error\('((?:\\.|[^'\\])*)'\)/g)) keys.add(unq(m[1])); // shown to the resident through t()

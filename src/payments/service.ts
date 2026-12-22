@@ -1,10 +1,10 @@
-import { collection, deleteField, doc, onSnapshot, query, serverTimestamp, where, writeBatch, type DocumentData, type Timestamp } from 'firebase/firestore';
+import { collection, deleteField, doc, getDoc, onSnapshot, query, serverTimestamp, where, writeBatch, type DocumentData, type Timestamp } from 'firebase/firestore';
 import type { Profile } from '../auth/types';
 import { commitOfflineSafe } from '../data/service';
 import { addAudit } from '../audit/service';
 import { sendPushAll } from '../push/send';
 import { getFirebase } from '../firebase/config';
-import type { Invoice, NewBill, PaymentSettings } from './types';
+import type { Invoice, NewBill, PaymentSettings, ReceiptDetails } from './types';
 
 const col = (sid: string) => collection(getFirebase().db, 'societies', sid, 'invoices');
 const invoiceDoc = (sid: string, id: string) => doc(getFirebase().db, 'societies', sid, 'invoices', id);
@@ -18,13 +18,14 @@ function toInvoice(id: string, d: DocumentData): Invoice {
     id,
     flat: String(d.flat ?? ''),
     period: String(d.period ?? ''),
-    kind: d.kind === 'other' ? 'other' : 'maintenance',
+    kind: d.kind === 'other' ? 'other' : d.kind === 'fund' ? 'fund' : 'maintenance',
     title: String(d.title ?? ''),
     amount: Number(d.amount ?? 0),
     dueDate: String(d.dueDate ?? ''),
     status: d.status === 'paid' ? 'paid' : 'due',
     reference: String(d.reference ?? ''),
     paidAtMs: (d.paidAt as Timestamp | null | undefined)?.toMillis?.() ?? null,
+    paidBy: typeof d.paidBy === 'string' ? d.paidBy : undefined,
   };
 }
 
@@ -122,4 +123,28 @@ export function watchReminderLog(me: Profile, cb: (m: Map<string, number>) => vo
     }
     cb(m);
   }, onError);
+}
+
+const receiptDoc = (sid: string) => doc(getFirebase().db, 'societies', sid, 'settings', 'receipt');
+const toDetails = (d: DocumentData | undefined): ReceiptDetails => ({ address: String(d?.address ?? ''), regNo: String(d?.regNo ?? ''), signerName: String(d?.signerName ?? ''), signerRole: String(d?.signerRole ?? '') });
+
+export function watchReceiptDetails(me: Profile, cb: (d: ReceiptDetails | null) => void, onError: (e: Error) => void) {
+  return onSnapshot(receiptDoc(me.societyId), (s) => cb(s.exists() ? toDetails(s.data()) : null), onError);
+}
+
+export async function saveReceiptDetails(me: Profile, d: ReceiptDetails) {
+  const batch = writeBatch(getFirebase().db);
+  batch.set(receiptDoc(me.societyId), { address: d.address.trim(), regNo: d.regNo.trim(), signerName: d.signerName.trim(), signerRole: d.signerRole.trim() });
+  await commitOfflineSafe(batch, 'The receipt details could not be saved');
+}
+
+/** The society name, address and signer, and the name of whoever confirmed the payment, for a receipt. Falls back to plain words if they cannot be read. */
+export async function loadReceiptContext(me: Profile, inv: Invoice): Promise<{ society: string; confirmedBy: string; details: ReceiptDetails }> {
+  const { db } = getFirebase();
+  const [soc, who, det] = await Promise.all([
+    getDoc(doc(db, 'societies', me.societyId)).catch(() => null),
+    inv.paidBy ? getDoc(doc(db, 'societies', me.societyId, 'directory', inv.paidBy)).catch(() => null) : Promise.resolve(null),
+    getDoc(receiptDoc(me.societyId)).catch(() => null),
+  ]);
+  return { society: String(soc?.data()?.name ?? '') || 'Society', confirmedBy: String(who?.data()?.name ?? '') || 'Society office', details: toDetails(det?.data()) };
 }

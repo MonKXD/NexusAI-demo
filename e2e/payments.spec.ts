@@ -33,6 +33,27 @@ test.describe('maintenance payments (records only)', () => {
     await a.page.getByRole('button', { name: 'Save UPI details' }).click();
     await expect(a.page.locator('p[role="status"]').first()).toContainText('UPI details saved.');
 
+    // receipt details printed on every receipt
+    await a.page.getByLabel('Society address').fill('12 Lake Road, Baner, Pune 411045');
+    await a.page.getByLabel('Registration number (optional)').fill('PUN/HSG/2041');
+    await a.page.getByLabel('Signed by (name)').fill('Meera Shah');
+    await a.page.getByLabel('Role, for example Treasurer').fill('Treasurer');
+    await a.page.getByRole('button', { name: 'Save receipt details' }).click();
+    await expect(a.page.locator('p[role="status"]').first()).toContainText('Receipt details saved.');
+
+    // a fund every flat pays (drainage, festival, repair…), with a name unique to this run
+    const fund = `Drainage fund ${info.project.name} ${Date.now()}`;
+    await a.page.getByLabel('Fund name').fill(fund);
+    await a.page.getByLabel('Fund amount per flat (₹)').fill('400');
+    await a.page.getByRole('button', { name: 'Create fund bills' }).click();
+    await expect(a.page.locator('p[role="status"]').first()).toContainText(`${fund} bill`);
+    await expect(a.page.getByRole('listitem', { name: new RegExp(`Invoice A-101 ${fund}`) })).toBeVisible();
+    // the same fund again changes nothing
+    await a.page.getByLabel('Fund name').fill(fund);
+    await a.page.getByLabel('Fund amount per flat (₹)').fill('400');
+    await a.page.getByRole('button', { name: 'Create fund bills' }).click();
+    await expect(a.page.getByRole('alert').filter({ hasText: `Every flat already has ${fund}` })).toBeVisible();
+
     // a charge for the resident's flat (the seeded resident lives in A-1)
     await a.page.getByLabel('Flat', { exact: true }).fill('A-1');
     await a.page.getByLabel('What is it for?').fill(title);
@@ -74,6 +95,17 @@ test.describe('maintenance payments (records only)', () => {
     await expect(bill.getByRole('group', { name: new RegExp(`^Receipt for ${title}`) })).toContainText(ref);
     await expect(bill.getByText('Paid', { exact: true })).toBeVisible();
 
+    // the resident saves the receipt as a PDF and a CSV; the accountant can reprint it too
+    const [pdf] = await Promise.all([r.page.waitForEvent('download'), bill.getByRole('button', { name: /^Receipt PDF/ }).click()]);
+    expect(pdf.suggestedFilename()).toMatch(/^nexus-receipt-\d{4}-\d{2}-A-1\.pdf$/);
+    const [csv] = await Promise.all([r.page.waitForEvent('download'), bill.getByRole('button', { name: /^Receipt CSV/ }).click()]);
+    const text = (await import('node:fs')).readFileSync((await csv.path())!, 'utf8');
+    expect(text).toContain(ref); expect(text).toContain('Anu Accountant'); expect(text).toContain('It is not a tax invoice.');
+    await go(a.page, 'Invoices');
+    const prow = a.page.getByRole('listitem', { name: new RegExp(`Invoice A-1 ${title}`) });
+    const [pdf2] = await Promise.all([a.page.waitForEvent('download'), prow.getByRole('button', { name: /^Receipt PDF/ }).click()]);
+    expect(pdf2.suggestedFilename()).toMatch(/\.pdf$/);
+
     // undo is possible and sends it back to unpaid
     await go(a.page, 'Invoices');
     const row = a.page.getByRole('listitem', { name: new RegExp(`Invoice A-1 ${title}`) });
@@ -87,7 +119,7 @@ test.describe('maintenance payments (records only)', () => {
     const a = await as(browser, 'accountant');
     await go(a.page, 'Invoices');
     await a.page.getByLabel('Month', { exact: true }).fill(month);
-    await a.page.getByLabel('Amount per flat (₹)').fill('1800');
+    await a.page.getByLabel('Amount per flat (₹)', { exact: true }).fill('1800');
     await a.page.getByRole('button', { name: 'Create bills' }).click();
     await expect(a.page.locator('p[role="status"]').first()).toContainText(/\d+ bills created for/);
     const label = new Date(`${month}-01T00:00:00`).toLocaleString('en', { month: 'short', year: 'numeric' });

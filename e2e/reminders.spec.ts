@@ -63,10 +63,10 @@ test.describe('payment reminders and analytics (Phase 11a)', () => {
     await nav(a.page, 'Reminders').click();
     const send = a.page.getByRole('button', { name: /^Send notice to ticked/ });
     await expect(send).toBeDisabled();
-    await a.page.getByRole('checkbox', { name: 'Tick flat A-1' }).check();
+    await a.page.getByRole('checkbox', { name: 'Tick flat A-1', exact: true }).check();
     await expect(send).toBeEnabled();
     await expect(send).toContainText('(1)');
-    await a.page.getByRole('button', { name: 'Untick all' }).click();
+    await a.page.getByRole('checkbox', { name: 'Tick flat A-1', exact: true }).uncheck();
     await expect(send).toBeDisabled();
     await a.page.getByRole('button', { name: 'Tick all' }).click();
     await send.click();

@@ -115,3 +115,18 @@ describe('filterInvoices', () => {
     expect(filterInvoices(list, 'all', 'a-1', '2030-02-20').map((i) => i.id)).toEqual(['1', '3']);
   });
 });
+
+import { planFund } from './types';
+describe('fund bills for every flat', () => {
+  const fund = (flat: string, title = 'Drainage fund', period = '2026-12') => ({ id: `f${flat}`, flat, period, kind: 'fund' as const, title, amount: 500, dueDate: '2026-12-20', status: 'due' as const, reference: '', paidAtMs: null });
+  it('bills each flat once, skips flats that already have the same fund that month, and reports bad names', () => {
+    const p = planFund(['A-1', 'A-2', 'a-2', 'bad/name'], [fund('A-1')], ' drainage FUND ', '2026-12', 500, '2026-12-20');
+    expect(p.bills.map((b) => b.flat)).toEqual(['A-2']);
+    expect(p.skipped).toBe(1); expect(p.badNames).toEqual(['bad/name']);
+    expect(p.bills[0]).toMatchObject({ kind: 'fund', title: 'drainage FUND', amount: 500, period: '2026-12' });
+  });
+  it('a different fund or month is not skipped', () => {
+    expect(planFund(['A-1'], [fund('A-1')], 'Festival fund', '2026-12', 100, '2026-12-20').bills).toHaveLength(1);
+    expect(planFund(['A-1'], [fund('A-1')], 'Drainage fund', '2027-01', 100, '2027-01-20').bills).toHaveLength(1);
+  });
+});
