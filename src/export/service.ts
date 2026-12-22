@@ -14,12 +14,13 @@ import type { Invoice } from '../payments/types';
 import type { DirEntry } from '../society/types';
 import { isoDay, isoTime, toCsv } from './csv';
 
-export type ExportKind = 'people' | 'bills' | 'complaints' | 'helpers' | 'gatelog';
+export type ExportKind = 'people' | 'bills' | 'complaints' | 'helpers' | 'gatelog' | 'parcels';
 export const EXPORTS: { kind: ExportKind; title: string; about: string; roles: string[] }[] = [
   { kind: 'people', title: 'People', about: 'Name, flat and role of everyone in the society directory. No phone numbers or emails.', roles: ['societyAdmin'] },
   { kind: 'bills', title: 'Bills and payments', about: 'Every bill: flat, month, amount, due date, paid or due, payment reference.', roles: ['societyAdmin', 'accountant'] },
   { kind: 'complaints', title: 'Complaints', about: 'Every complaint with type, status, flat, who filed it and who it is assigned to.', roles: ['societyAdmin'] },
   { kind: 'helpers', title: 'Helpers', about: 'Registered domestic helpers and their flat. Pass codes are not included.', roles: ['societyAdmin'] },
+  { kind: 'parcels', title: 'Parcels', about: 'Every parcel logged at the gate (the latest 2000): flat, courier, shelf, status and times. Photos are not included.', roles: ['societyAdmin'] },
   { kind: 'gatelog', title: 'Helper gate log', about: 'The latest 2000 gate entries and refusals.', roles: ['societyAdmin'] },
 ];
 export const canExport = (me: Pick<Profile, 'role'>, kind: ExportKind) => !!EXPORTS.find((e) => e.kind === kind)?.roles.includes(me.role);
@@ -53,6 +54,12 @@ export async function buildExport(me: Profile, kind: ExportKind): Promise<{ csv:
   if (kind === 'helpers') {
     const l = await once<Helper[]>((a, b) => watchHelpers(me, a, b));
     return { csv: toCsv(['Name', 'Type', 'Flat', 'Added by', 'Active'], l.map((h) => [h.name, KIND_LABEL[h.kind], h.flat, h.createdByName, h.active ? 'yes' : 'stopped'])), count: l.length };
+  }
+  if (kind === 'parcels') {
+    const snap = await getDocs(query(collection(getFirebase().db, 'societies', me.societyId, 'parcels'), orderBy('createdAt', 'desc'), limit(2000)));
+    const ts = (v: unknown) => isoTime((v as Timestamp | null | undefined)?.toMillis?.() ?? null);
+    const rows = snap.docs.map((d) => d.data({ serverTimestamps: 'estimate' })).map((x) => [x.flat, x.ownerName, x.courier, x.note, x.shelf, x.status, x.createdByName, ts(x.createdAt), ts(x.receivedAt), ts(x.collectedAt), x.collectedBy]);
+    return { csv: toCsv(['Flat', 'Resident', 'Courier', 'Note', 'Shelf', 'Status', 'Logged by', 'Logged', 'Received', 'Collected', 'Collected by'], rows), count: rows.length };
   }
   const snap = await getDocs(query(collection(getFirebase().db, 'societies', me.societyId, 'helperLog'), orderBy('at', 'desc'), limit(2000)));
   const rows = snap.docs.map((d) => d.data({ serverTimestamps: 'estimate' })).map((x) => [isoTime((x.at as Timestamp | undefined)?.toMillis?.() ?? null), x.helperName, x.kind, x.flat, x.result, x.reason, x.guardName]);

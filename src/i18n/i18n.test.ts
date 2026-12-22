@@ -206,12 +206,12 @@ describe('Phase 32 translations (SOS replies, SOS location, helper photo, monthl
     }
   });
   it('covers every t(\'...\') phrase in the new screens, and the photo and distance texts', () => {
-    const files = ['screens/sos/SosReplies.tsx', 'screens/sos/SosLocation.tsx', 'screens/helpers/HelperPhoto.tsx', 'screens/helpers/AttendanceCard.tsx', 'screens/sos/ClockHint.tsx'];
+    const files = ['screens/sos/SosReplies.tsx', 'screens/sos/SosLocation.tsx', 'screens/helpers/HelperPhoto.tsx', 'screens/helpers/AttendanceCard.tsx', 'screens/sos/ClockHint.tsx', 'screens/parcels/ParcelsScreen.tsx'];
     const keys = new Set<string>();
     for (const f of files) for (const m of readFileSync('src/' + f, 'utf8').matchAll(/\bt\(\s*(?:'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)")/g)) keys.add(unq(m[1] ?? m[2]));
     for (const m of readFileSync('src/helpers/photo.ts', 'utf8').matchAll(/new Error\('((?:\\.|[^'\\])*)'\)/g)) keys.add(unq(m[1])); // shown to the resident through t()
     for (const m of readFileSync('src/helpers/service.ts', 'utf8').matchAll(/new Error\('(That photo is not usable\.)'\)/g)) keys.add(m[1]);
-    for (const k of ['Could not save the photo. Try again.', 'about {n} m', 'about {n} km', 'just now', '{n} min ago']) keys.add(k);
+    for (const k of ['Could not save the photo. Try again.', 'about {n} m', 'about {n} km', 'just now', '{n} min ago', 'Enter the courier or sender name.', 'The courier name must be 60 letters or fewer.', 'The note must be 200 letters or fewer.', 'The shelf or slot must be 20 letters or fewer.']) keys.add(k);
     const missing = [...keys].filter((k) => codes.some((c) => !DICTS[c][k]));
     expect(missing).toEqual([]);
     expect(keys.size).toBeGreaterThan(40);

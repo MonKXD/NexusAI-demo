@@ -178,6 +178,20 @@ service cloud.firestore {
         && getAfter(helperLogPath(sid, request.resource.data.complaintId)).data.result == 'in'
         && request.resource.data.audience == 'uid:' + getAfter(helperLogPath(sid, request.resource.data.complaintId)).data.owner;
 
+      // Phase 34: the guard tells a resident a parcel is waiting. It must point at a parcel the same write creates or marks as waiting.
+      allow create: if request.resource.data.type == 'parcelArrived'
+        && isGuardOf(sid)
+        && request.resource.data.keys().hasOnly(['audience', 'type', 'title', 'body', 'complaintId', 'by', 'readBy', 'createdAt'])
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.readBy == []
+        && request.resource.data.createdAt == request.time
+        && shortText(request.resource.data.title, 120)
+        && request.resource.data.body is string && request.resource.data.body.size() <= 300
+        && request.resource.data.complaintId is string && request.resource.data.complaintId.size() > 0 && request.resource.data.complaintId.size() <= 40
+        && existsAfter(parcelPath(sid, request.resource.data.complaintId))
+        && getAfter(parcelPath(sid, request.resource.data.complaintId)).data.status == 'waiting'
+        && request.resource.data.audience == 'uid:' + getAfter(parcelPath(sid, request.resource.data.complaintId)).data.ownerUid;
+
       // Phase 25: a phone alert for a new event, written in the same batch as the event.
       allow create: if request.resource.data.type == 'eventNew'
         && (canManage(sid) || isFacilityOf(sid))
@@ -481,6 +495,50 @@ service cloud.firestore {
         && request.resource.data.photo.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
         && request.resource.data.updatedAt == request.time;
       allow delete: if isMemberOf(sid) && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Phase 34: parcels at the gate. The guard logs a parcel for a resident of that flat (status waiting); a resident can pre-register
+    // an expected parcel for their own flat (status expected) which the guard then receives; the resident marks it collected.
+    // Every field is always present so the shape is fixed; unset times are null.
+    function parcelPath(sid, id) { return /databases/$(database)/documents/societies/$(sid)/parcels/$(id); }
+    function parcelPhotoOk(v) { return v is string && (v == '' || (v.size() <= 40000 && v.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'))); }
+    function parcelKeys() { return ['flat', 'ownerUid', 'ownerName', 'courier', 'note', 'shelf', 'photo', 'status', 'createdBy', 'createdByName', 'createdAt', 'receivedAt', 'collectedAt', 'collectedBy']; }
+    match /societies/{sid}/parcels/{pid} {
+      allow get, list: if canManage(sid) || isFacilityOf(sid) || isGuardOf(sid) || (isMemberOf(sid) && resource.data.ownerUid == request.auth.uid);
+      allow create: if request.resource.data.keys().hasOnly(parcelKeys()) && request.resource.data.keys().hasAll(parcelKeys())
+        && shortText(request.resource.data.courier, 60)
+        && request.resource.data.note is string && request.resource.data.note.size() <= 200
+        && request.resource.data.shelf is string && request.resource.data.shelf.size() <= 20
+        && parcelPhotoOk(request.resource.data.photo)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdByName == me().name
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.collectedAt == null && request.resource.data.collectedBy == ''
+        && ((isGuardOf(sid)
+              && request.resource.data.status == 'waiting' && request.resource.data.receivedAt == request.time
+              && shortText(request.resource.data.flat, 20)
+              && get(/databases/$(database)/documents/societies/$(sid)/directory/$(request.resource.data.ownerUid)).data.role == 'resident'
+              && get(/databases/$(database)/documents/societies/$(sid)/directory/$(request.resource.data.ownerUid)).data.flat == request.resource.data.flat
+              && get(/databases/$(database)/documents/societies/$(sid)/directory/$(request.resource.data.ownerUid)).data.name == request.resource.data.ownerName)
+          || (isResidentOf(sid)
+              && request.resource.data.status == 'expected' && request.resource.data.receivedAt == null
+              && request.resource.data.ownerUid == request.auth.uid && request.resource.data.flat == me().flat
+              && request.resource.data.ownerName == me().name
+              && request.resource.data.shelf == '' && request.resource.data.photo == ''));
+      // The guard receives an expected parcel (adds the shelf and a photo); the resident marks their waiting parcel collected.
+      allow update: if (isGuardOf(sid)
+            && resource.data.status == 'expected' && request.resource.data.status == 'waiting'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'shelf', 'photo', 'receivedAt'])
+            && request.resource.data.receivedAt == request.time
+            && request.resource.data.shelf is string && request.resource.data.shelf.size() <= 20
+            && parcelPhotoOk(request.resource.data.photo))
+        || (isMemberOf(sid) && resource.data.ownerUid == request.auth.uid
+            && resource.data.status == 'waiting' && request.resource.data.status == 'collected'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'collectedAt', 'collectedBy'])
+            && request.resource.data.collectedAt == request.time
+            && request.resource.data.collectedBy == me().name);
+      // A resident can cancel a parcel they expected that has not arrived yet.
+      allow delete: if isResidentOf(sid) && resource.data.ownerUid == request.auth.uid && resource.data.status == 'expected';
     }
 
     match /societies/{sid}/helpers/{hid} {
