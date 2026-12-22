@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react';
 import type { Profile } from '../../auth/types';
 import { downloadFile } from '../../export/csv';
-import { useT } from '../../i18n/I18nProvider';
+import { useI18n } from '../../i18n/I18nProvider';
 import { attendanceCsv, attendanceName, buildMonth, downloadAttendancePdf, monthKeyOf, monthOptions } from '../../helpers/attendance';
 import { loadMyHelperLog } from '../../helpers/service';
 import type { Helper } from '../../helpers/types';
 
 /** For the resident: days present per helper in a chosen month, saved as a CSV or a printable PDF, for paying salary. */
 export function AttendanceCard({ me, helpers }: { me: Profile; helpers: Helper[] | null }) {
-  const t = useT();
-  const months = useMemo(() => monthOptions(Date.now()), []);
+  const { t, lang } = useI18n();
+  const months = useMemo(() => monthOptions(Date.now(), 12, lang), [lang]);
   const [key, setKey] = useState(monthKeyOf(Date.now()));
   const [busy, setBusy] = useState<'csv' | 'pdf' | null>(null);
   const [msg, setMsg] = useState('');

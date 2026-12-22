@@ -21,3 +21,10 @@ Please ask a native speaker to check at least these before relying on them:
 - Phone alert messages (the push text) are built in English when sent.
 - The sentence pieces joined in code (for example "1 of 4 steps done") use a plain "/" for "of", so word order stays right in every language.
 - Text fit on real phones and right-to-left layout beyond the main screens are untested.
+
+## Phase 32: SOS replies, SOS location, helper photo, monthly attendance
+- The on-screen text added in Phases 28 to 31 is translated into the 11 non-English languages (machine drafts, same as Phase 27; all stay "unreviewed"). Rows are in `src/i18n/p32a.ts` and `p32b.ts`.
+- Distances and times ("about 25 m", "3 min ago") are translated with numbers filled in. Month names in the attendance picker follow the app language.
+- A unit test fails if any new on-screen phrase has no translation in any language.
+- **Not translated:** the CSV and PDF files (they stay English; the PDF font cannot draw most Indian scripts), the text of the audit log rows, and the words of the phone alerts written into other people's notices (for example "is on it"), which are saved once in the sender's language-neutral English.
+- Please ask native speakers to review these drafts, SOS wording first.

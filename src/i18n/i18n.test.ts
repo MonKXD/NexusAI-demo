@@ -142,7 +142,7 @@ describe('Bengali, Punjabi, Odia, Urdu on the screens (Phase 15c-3)', () => {
 });
 
 import { readFileSync } from 'node:fs';
-import { DICTS, ROWS27 } from './I18nProvider';
+import { DICTS, ROWS27, ROWS32 } from './I18nProvider';
 import { STEPS } from '../move/types';
 import { EXPORTS } from '../export/service';
 import { KIND_LABEL } from '../helpers/types';
@@ -185,5 +185,40 @@ describe('Phase 27 translations (screens from Phases 19 to 26)', () => {
     const internal = new Set(['done', 'skipped', 'auto', 'todo']);
     const missing = [...new Set(dyn)].filter((k) => !internal.has(k) && !DICTS.ur[k]);
     expect(missing).toEqual([]);
+  });
+});
+
+describe('Phase 32 translations (SOS replies, SOS location, helper photo, monthly attendance)', () => {
+  const codes = ['hi', 'gu', 'mr', 'ta', 'te', 'kn', 'ml', 'bn', 'pa', 'or', 'ur'] as const;
+  const names = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+  const unq = (s: string) => s.replace(/\\'/g, "'").replace(/\\"/g, '"');
+  it('has 12 columns, no empty cells, no duplicates, and no clash with Phase 27 rows', () => {
+    const keys = ROWS32.map((r) => r[0]);
+    expect(new Set(keys).size).toBe(keys.length);
+    const old = new Set(ROWS27.map((r) => r[0]));
+    expect(keys.filter((k) => old.has(k))).toEqual([]);
+    for (const r of ROWS32) { expect(r.length, r[0]).toBe(12); for (const c of r) expect(c.trim(), r[0]).not.toBe(''); }
+  });
+  it('keeps every {placeholder} and never copies English', () => {
+    for (const r of ROWS32) for (const c of r.slice(1)) {
+      expect(names(c), r[0]).toBe(names(r[0]));
+      expect(c, r[0]).not.toBe(r[0]);
+    }
+  });
+  it('covers every t(\'...\') phrase in the new screens, and the photo and distance texts', () => {
+    const files = ['screens/sos/SosReplies.tsx', 'screens/sos/SosLocation.tsx', 'screens/helpers/HelperPhoto.tsx', 'screens/helpers/AttendanceCard.tsx'];
+    const keys = new Set<string>();
+    for (const f of files) for (const m of readFileSync('src/' + f, 'utf8').matchAll(/\bt\(\s*(?:'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)")/g)) keys.add(unq(m[1] ?? m[2]));
+    for (const m of readFileSync('src/helpers/photo.ts', 'utf8').matchAll(/new Error\('((?:\\.|[^'\\])*)'\)/g)) keys.add(unq(m[1])); // shown to the resident through t()
+    for (const m of readFileSync('src/helpers/service.ts', 'utf8').matchAll(/new Error\('(That photo is not usable\.)'\)/g)) keys.add(m[1]);
+    for (const k of ['Could not save the photo. Try again.', 'about {n} m', 'about {n} km', 'just now', '{n} min ago']) keys.add(k);
+    const missing = [...keys].filter((k) => codes.some((c) => !DICTS[c][k]));
+    expect(missing).toEqual([]);
+    expect(keys.size).toBeGreaterThan(40);
+  });
+  it('fills in numbers and names', () => {
+    expect(translate('hi', 'about {n} m', { n: 25 })).toBe('लगभग 25 मी');
+    expect(translate('ur', 'Photo of {name}', { name: 'Meena' })).toBe('Meena کی تصویر');
+    expect(translate('gu', '{n} min ago', { n: 3 })).toContain('3');
   });
 });

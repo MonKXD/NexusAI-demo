@@ -14,11 +14,15 @@ export function parseMonth(key: string): { y: number; m: number } | null {
   const m = Number(k[2]);
   return m >= 1 && m <= 12 ? { y: Number(k[1]), m } : null;
 }
-export const monthLabel = (key: string) => { const p = parseMonth(key); return p ? new Date(p.y, p.m - 1, 1).toLocaleString('en-GB', { month: 'long', year: 'numeric' }) : key; };
+export const monthLabel = (key: string, locale = 'en-GB') => {
+  const p = parseMonth(key);
+  if (!p) return key;
+  try { return new Date(p.y, p.m - 1, 1).toLocaleString(locale, { month: 'long', year: 'numeric' }); } catch { return new Date(p.y, p.m - 1, 1).toLocaleString('en-GB', { month: 'long', year: 'numeric' }); }
+};
 /** This month and the 11 before it, newest first. */
-export function monthOptions(now: number, n = 12): { key: string; label: string }[] {
+export function monthOptions(now: number, n = 12, locale = 'en-GB'): { key: string; label: string }[] {
   const d = new Date(now);
-  return Array.from({ length: n }, (_, i) => { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); const key = `${x.getFullYear()}-${pad(x.getMonth() + 1)}`; return { key, label: monthLabel(key) }; });
+  return Array.from({ length: n }, (_, i) => { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); const key = `${x.getFullYear()}-${pad(x.getMonth() + 1)}`; return { key, label: monthLabel(key, locale) }; });
 }
 export const hhmm = (ms: number) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 

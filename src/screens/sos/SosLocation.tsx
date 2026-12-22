@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Profile } from '../../auth/types';
 import { useT } from '../../i18n/I18nProvider';
 import { logLocationView, shareLocation, stopSharing, watchSosLocations } from '../../sos/service';
-import { accText, agoText, locationFor, mapLink, parseSosId, type SosLocation } from '../../sos/types';
+import { accParts, agoParts, locationFor, mapLink, parseSosId, type SosLocation } from '../../sos/types';
 
 /** Locations of the last hour. `null` while loading. Pass null for `me` to stay off. */
 export function useSosLocations(me: Profile | null): SosLocation[] | null {
@@ -73,7 +73,7 @@ export function LocationLine({ me, noticeId, locs }: { me: Profile; noticeId: st
   return (
     <p className="small sos-locline">
       <a className="btn ghost" href={mapLink(loc.lat, loc.lng)} target="_blank" rel="noopener noreferrer" onClick={() => { void logLocationView(me).catch(() => undefined); }}>{t('Show location on map')}</a>{' '}
-      <span className="muted">{t('{acc} accuracy · shared {ago}', { acc: t(accText(loc.accM)), ago: t(agoText(loc.atMs)) })}</span>
+      <span className="muted">{t('{acc} accuracy · shared {ago}', { acc: t(accParts(loc.accM).text, { n: accParts(loc.accM).n }), ago: t(agoParts(loc.atMs).text, { n: agoParts(loc.atMs).n }) })}</span>
     </p>
   );
 }

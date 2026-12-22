@@ -80,16 +80,18 @@ export function validLoc(lat: unknown, lng: unknown, accM: unknown): boolean {
 }
 /** Opens in the phone's map app or the browser. */
 export const mapLink = (lat: number, lng: number) => `https://www.google.com/maps?q=${round5(lat)},${round5(lng)}`;
-/** "about 25 m", "about 1.2 km". Never claims more precision than the phone reported. */
-export function accText(accM: number): string {
+/** The phrase (with {n}) and number for "about 25 m" or "about 1.2 km", so a screen can translate it. Never claims more precision than the phone reported. */
+export function accParts(accM: number): { text: string; n: string } {
   const m = Math.max(1, Math.round(accM));
-  return m >= 1000 ? `about ${(m / 1000).toFixed(1)} km` : `about ${m} m`;
+  return m >= 1000 ? { text: 'about {n} km', n: (m / 1000).toFixed(1) } : { text: 'about {n} m', n: String(m) };
 }
-/** "just now", "3 min ago". */
-export function agoText(atMs: number, now = Date.now()): string {
+export const accText = (accM: number): string => { const p = accParts(accM); return p.text.replace('{n}', p.n); };
+/** "just now" or "{n} min ago", as a phrase and a number. */
+export function agoParts(atMs: number, now = Date.now()): { text: string; n: string } {
   const min = Math.floor(Math.max(0, now - atMs) / 60000);
-  return min < 1 ? 'just now' : `${min} min ago`;
+  return min < 1 ? { text: 'just now', n: '' } : { text: '{n} min ago', n: String(min) };
 }
+export const agoText = (atMs: number, now = Date.now()): string => { const p = agoParts(atMs, now); return p.text.replace('{n}', p.n); };
 /** The shared location for one SOS, if there is one and it is still inside the hour. */
 export function locationFor(list: SosLocation[] | null, senderUid: string, slot: number, now = Date.now()): SosLocation | null {
   if (sosSlot(now) - slot > REPLY_SLOTS - 1) return null;
