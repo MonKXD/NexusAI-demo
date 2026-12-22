@@ -569,6 +569,53 @@ service cloud.firestore {
       allow delete: if isResidentOf(sid) && resource.data.ownerUid == request.auth.uid && resource.data.status == 'expected';
     }
 
+    // Phase 37: vehicle registry. The document id is the plate (capital letters and digits), so one plate is registered once and the guard
+    // can look up a single plate with `get` without being allowed to list. A flat may hold at most 3 vehicles: each vehicle takes the slot
+    // document `<flat>_<1..3>`, which the same write must create (and a removal must delete), so a fourth cannot be added.
+    function vehPath(sid, id) { return /databases/$(database)/documents/societies/$(sid)/vehicles/$(id); }
+    function vehSlotPath(sid, id) { return /databases/$(database)/documents/societies/$(sid)/vehicleSlots/$(id); }
+    function vehKeys() { return ['plate', 'kind', 'make', 'colour', 'parking', 'sticker', 'flat', 'flatKey', 'ownerUid', 'ownerName', 'slot', 'createdAt']; }
+    function meFlatKey() { return me().flat.lower().replace(' ', '').replace('-', ''); }
+    match /societies/{sid}/vehicles/{vid} {
+      allow get: if isGuardOf(sid) || isSocietyAdminOf(sid) || (isMemberOf(sid) && resource.data.ownerUid == request.auth.uid);
+      allow list: if isSocietyAdminOf(sid) || (isMemberOf(sid) && resource.data.ownerUid == request.auth.uid);
+      allow create: if isResidentOf(sid)
+        && request.resource.data.keys().hasOnly(vehKeys()) && request.resource.data.keys().hasAll(vehKeys())
+        && vid.matches('^[A-Z0-9]{4,12}$')
+        && request.resource.data.plate is string && request.resource.data.plate.size() <= 20 && request.resource.data.plate.upper().replace('[^A-Z0-9]', '') == vid
+        && request.resource.data.kind in ['car', 'bike', 'other']
+        && request.resource.data.make is string && request.resource.data.make.size() <= 40
+        && request.resource.data.colour is string && request.resource.data.colour.size() <= 30
+        && request.resource.data.parking is string && request.resource.data.parking.size() <= 20
+        && request.resource.data.sticker is string && request.resource.data.sticker.size() <= 20
+        && request.resource.data.ownerUid == request.auth.uid && request.resource.data.ownerName == me().name
+        && request.resource.data.flat == me().flat && request.resource.data.flatKey == meFlatKey() && request.resource.data.flatKey.size() > 0
+        && request.resource.data.slot is int && request.resource.data.slot >= 1 && request.resource.data.slot <= 3
+        && request.resource.data.createdAt == request.time
+        && existsAfter(vehSlotPath(sid, request.resource.data.flatKey + '_' + string(request.resource.data.slot)))
+        && getAfter(vehSlotPath(sid, request.resource.data.flatKey + '_' + string(request.resource.data.slot))).data.plate == vid;
+      // The owner or the admin changes the details (never the plate, flat, owner or slot).
+      allow update: if ((isResidentOf(sid) && resource.data.ownerUid == request.auth.uid) || isSocietyAdminOf(sid))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['kind', 'make', 'colour', 'parking', 'sticker'])
+        && request.resource.data.kind in ['car', 'bike', 'other']
+        && request.resource.data.make is string && request.resource.data.make.size() <= 40
+        && request.resource.data.colour is string && request.resource.data.colour.size() <= 30
+        && request.resource.data.parking is string && request.resource.data.parking.size() <= 20
+        && request.resource.data.sticker is string && request.resource.data.sticker.size() <= 20;
+      // Removing a vehicle must free its slot in the same write.
+      allow delete: if ((isResidentOf(sid) && resource.data.ownerUid == request.auth.uid) || isSocietyAdminOf(sid))
+        && !existsAfter(vehSlotPath(sid, resource.data.flatKey + '_' + string(resource.data.slot)));
+    }
+    match /societies/{sid}/vehicleSlots/{slid} {
+      allow create: if isResidentOf(sid)
+        && request.resource.data.keys().hasOnly(['plate']) && request.resource.data.plate is string
+        && existsAfter(vehPath(sid, request.resource.data.plate))
+        && slid == getAfter(vehPath(sid, request.resource.data.plate)).data.flatKey + '_' + string(getAfter(vehPath(sid, request.resource.data.plate)).data.slot)
+        && getAfter(vehPath(sid, request.resource.data.plate)).data.ownerUid == request.auth.uid;
+      allow delete: if ((isResidentOf(sid) && existsAfter(vehPath(sid, resource.data.plate)) == false && get(vehPath(sid, resource.data.plate)).data.ownerUid == request.auth.uid)
+          || (isSocietyAdminOf(sid) && !existsAfter(vehPath(sid, resource.data.plate))));
+    }
+
     // Phase 36: lost and found board. Anyone who can browse reads it. Residents, the guard and the admin post. The poster, the guard
     // and the admin mark an item returned; the poster or the admin remove a post.
     function lostPath(sid, id) { return /databases/$(database)/documents/societies/$(sid)/lostFound/$(id); }

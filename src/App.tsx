@@ -32,6 +32,7 @@ import { PaymentsScreen } from './screens/payments/PaymentsScreen';
 import { HelpersScreen } from './screens/helpers/HelpersScreen';
 import { ParcelsScreen } from './screens/parcels/ParcelsScreen';
 import { LostFoundScreen } from './screens/lostfound/LostFoundScreen';
+import { VehiclesScreen } from './screens/vehicles/VehiclesScreen';
 import { ContactsScreen } from './screens/contacts/ContactsScreen';
 import { ExportScreen } from './screens/export/ExportScreen';
 import { BoardScreen } from './screens/board/BoardScreen';
@@ -94,6 +95,7 @@ export function App() {
         {browse && (role.id === 'resident' || role.id === 'guard' || role.id === 'admin') && <Route path="/helpers" element={<HelpersScreen />} />}
         {browse && (role.id === 'resident' || role.id === 'guard' || role.id === 'admin' || role.id === 'facility') && <Route path="/parcels" element={<ParcelsScreen />} />}
         {browse && (role.id === 'resident' || role.id === 'guard' || role.id === 'admin' || role.id === 'facility') && <Route path="/lost-found" element={<LostFoundScreen />} />}
+        {browse && (role.id === 'resident' || role.id === 'guard' || role.id === 'admin') && <Route path="/vehicles" element={<VehiclesScreen />} />}
         {live && role.id !== 'super' && <Route path="/contacts" element={<ContactsScreen />} />}
         {browse && (role.id === 'admin' || role.id === 'accountant') && <Route path="/export" element={<ExportScreen />} />}
         {live && role.id !== 'super' && <Route path="/notices" element={<BoardScreen />} />}
