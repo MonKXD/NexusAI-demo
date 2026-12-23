@@ -578,6 +578,24 @@ service cloud.firestore {
       allow delete: if isSocietyAdminOf(sid);
     }
 
+    // Phase 41: the Showcase. Pictures (small JPEGs) and an optional https video link, added by the admin and seen by everyone who can browse.
+    function showcasePicOk(v) { return v is string && v.size() <= 120000 && v.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'); }
+    match /societies/{sid}/showcase/{xid} {
+      allow get, list: if canBrowse(sid);
+      allow create: if canManage(sid)
+        && request.resource.data.keys().hasOnly(['title', 'caption', 'before', 'after', 'video', 'createdBy', 'createdByName', 'createdAt'])
+        && request.resource.data.keys().hasAll(['title', 'caption', 'before', 'after', 'video', 'createdBy', 'createdByName', 'createdAt'])
+        && shortText(request.resource.data.title, 60)
+        && request.resource.data.caption is string && request.resource.data.caption.size() <= 200
+        && showcasePicOk(request.resource.data.before) && showcasePicOk(request.resource.data.after)
+        && request.resource.data.video is string && request.resource.data.video.size() <= 300
+        && (request.resource.data.video == '' || request.resource.data.video.matches('^https://[^/@ ]+\\.[^/@ ]+(/.*)?$'))
+        && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdByName == me().name
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if canManage(sid);
+    }
+
     // Phase 37: vehicle registry. The document id is the plate (capital letters and digits), so one plate is registered once and the guard
     // can look up a single plate with `get` without being allowed to list. A flat may hold at most 3 vehicles: each vehicle takes the slot
     // document `<flat>_<1..3>`, which the same write must create (and a removal must delete), so a fourth cannot be added.

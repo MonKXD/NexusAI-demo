@@ -7,6 +7,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildLife, type Life } from './life';
 import { motionAllowed } from './motion';
+import { VIDEO_TYPES, samplePath, type CamPath, type View } from './photo';
 import { buildFacility } from './facilityMeshes';
 import { isFacilityId, type TwinFacility } from './facilities';
 import { CELL_H, CELL_W, MINE_COLOUR, NEUTRAL_COLOUR, TOWER_DEPTH, type TwinFlat, type TwinLayout } from './layout';
@@ -383,14 +384,14 @@ export class TwinScene {
   }
 
   /** Fly to a flat or facility and put a pulsing ring on it. False if we do not have it (nothing moves). */
-  focusOn(id: string, jump = false): boolean {
+  focusOn(id: string, jump = false, ring = true): boolean {
     const fac = isFacilityId(id) ? this.facs.find((x) => x.id === id) : undefined;
     const f = fac ? undefined : this.flats[this.index.get(id) ?? -1];
     if (!fac && !f) return false;
     const at = fac ? new Vector3(fac.x, Math.max(fac.h, 0.6) / 2, fac.z) : new Vector3(f!.x, f!.y, f!.z + 0.1);
     const pos = fac ? at.clone().add(new Vector3(9, Math.max(fac.h, 2) * 0.6 + 3, 9)) : at.clone().add(new Vector3(0, 0.9, 7));
     this.flyCamera(pos, at, jump);
-    this.setPulse(at, fac ? Math.max(fac.w, fac.d) * 0.7 + 0.8 : Math.max(f!.w, f!.h) * 0.75);
+    if (ring) this.setPulse(at, fac ? Math.max(fac.w, fac.d) * 0.7 + 0.8 : Math.max(f!.w, f!.h) * 0.75); else this.setPulse(null, 0);
     return true;
   }
   /** Back to the whole-society view. */
@@ -421,6 +422,91 @@ export class TwinScene {
   get pulsing() { return !!this.pulse; }
   /** Where the camera is looking right now, for tests. */
   get lookingAt() { return this.controls.target.clone(); }
+
+  // ---- photo mode and fly-through recording ----
+  /** Measure again after panels appear or hide (they change how the view is framed). */
+  refreshLayout() { this.resize(); }
+  /** The longest side, in pixels, this device can draw a picture at. */
+  get maxSide(): number {
+    const gl = this.renderer.getContext();
+    const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array | null;
+    return Math.min(this.renderer.capabilities.maxTextureSize, dims ? Math.min(dims[0], dims[1]) : 4096);
+  }
+  getView(): View {
+    const p = this.camera.position, t = this.controls.target;
+    return { pos: [p.x, p.y, p.z], target: [t.x, t.y, t.z] };
+  }
+  setView(v: View, jump = false) { this.flyCamera(new Vector3(...v.pos), new Vector3(...v.target), jump); }
+  /** The society's own camera path, for the recorder: from high above to street level in front. */
+  get restView(): View | null { return this.rest ? { pos: [this.rest.pos.x, this.rest.pos.y, this.rest.pos.z], target: [this.rest.target.x, this.rest.target.y, this.rest.target.z] } : null; }
+
+  /** The view as a PNG, drawn at w by h pixels (the shape of the screen). The alert ring and the place names are not in the picture. */
+  async snapshot(w: number, h: number): Promise<Blob> {
+    const r = this.renderer, canvas = r.domElement;
+    const ratio = r.getPixelRatio(), size = r.getSize(new Vector2());
+    const ring = this.pulse?.mesh, ringWas = ring?.visible;
+    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.flyRaf);
+    try {
+      if (ring) ring.visible = false;
+      r.setPixelRatio(1); r.setSize(w, h, false);
+      r.render(this.scene, this.camera);
+      return await new Promise<Blob>((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('This device could not draw a picture that big. Try a smaller size.'))), 'image/png'));
+    } finally {
+      if (ring && ringWas !== undefined) ring.visible = ringWas;
+      r.setPixelRatio(ratio); r.setSize(size.x, size.y, false);
+      this.resize();
+    }
+  }
+
+  /** True when this browser can record the canvas as a video. */
+  get canRecord(): boolean {
+    return typeof MediaRecorder !== 'undefined' && typeof this.renderer.domElement.captureStream === 'function' && VIDEO_TYPES.some((t) => MediaRecorder.isTypeSupported(t.mime));
+  }
+
+  /** Records the camera flying along a path. Aborting the signal stops it and throws an AbortError. Nothing is uploaded. */
+  async record(path: CamPath, o: { onProgress: (k: number) => void; signal: AbortSignal }): Promise<{ blob: Blob; ext: 'webm' | 'mp4' }> {
+    const canvas = this.renderer.domElement;
+    const type = this.canRecord ? VIDEO_TYPES.find((t) => MediaRecorder.isTypeSupported(t.mime)) : undefined;
+    if (!type) throw new Error('This browser cannot record video. Try Chrome, Edge or Firefox on a computer.');
+    cancelAnimationFrame(this.flyRaf); cancelAnimationFrame(this.raf);
+    const was = this.getView();
+    const ring = this.pulse?.mesh, ringWas = ring?.visible;
+    const stream = canvas.captureStream(30);
+    const rec = new MediaRecorder(stream, { mimeType: type.mime, videoBitsPerSecond: 6_000_000 });
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    const stopped = new Promise<void>((ok) => { rec.onstop = () => ok(); });
+    let raf = 0, cancelled = false;
+    try {
+      if (ring) ring.visible = false;
+      this.controls.enabled = false;
+      rec.start(250);
+      const t0 = performance.now(), ms = path.seconds * 1000;
+      await new Promise<void>((ok) => {
+        const step = (now: number) => {
+          if (o.signal.aborted) { cancelled = true; ok(); return; }
+          const k = Math.min(1, (now - t0) / ms), v = samplePath(path.points, k);
+          this.camera.position.set(...v.pos); this.controls.target.set(...v.target); this.controls.update();
+          this.renderer.render(this.scene, this.camera); this.placeLabels();
+          o.onProgress(k);
+          if (k >= 1) { ok(); return; }
+          raf = requestAnimationFrame(step);
+        };
+        raf = requestAnimationFrame(step);
+      });
+      if (!cancelled) await new Promise((r) => setTimeout(r, 300)); // let the last frame reach the recorder
+    } finally {
+      cancelAnimationFrame(raf);
+      if (rec.state !== 'inactive') rec.stop();
+      await stopped;
+      stream.getTracks().forEach((t) => t.stop());
+      this.controls.enabled = true;
+      if (ring && ringWas !== undefined) ring.visible = ringWas;
+      this.setView(was, true);
+    }
+    if (cancelled || o.signal.aborted) throw new DOMException('Recording cancelled', 'AbortError');
+    return { blob: new Blob(chunks, { type: type.mime.split(';')[0] }), ext: type.ext };
+  }
 
   /** A short, calm camera move from high and far to the resting view. */
   private fly(from: Vector3, to: Vector3) {

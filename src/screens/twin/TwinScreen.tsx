@@ -5,6 +5,7 @@ import { ALERT_LABEL, alertTarget, parseAlert, type AlertTarget } from '../../tw
 import { DEFAULT_TYPE, LAYOUT_TYPES, TYPE_LABEL, canEnter, parseType, roomForAlert, type LayoutType } from '../../twin/interior';
 import { resetFlatType, setFlatType, watchFlatTypes } from '../../flatlayouts/service';
 import { InteriorView } from './InteriorView';
+import { PhotoMode } from './PhotoMode';
 import { watchAmenities, watchCounts } from '../../amenities/service';
 import { localDate, type Amenity } from '../../amenities/types';
 import { watchGates } from '../../gates/service';
@@ -61,6 +62,9 @@ function Inner({ me }: { me: Profile }) {
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<'home' | 'water' | 'power'>('home');
   const [night, setNight] = useState(false);
+  const [photo, setPhoto] = useState(false);
+  const [hideNames, setHideNames] = useState(true);
+  const photoOn = useRef(false);
   const [insightOpen, setInsightOpen] = useState(false);
   const notices = useNotices()?.notices ?? null;
   const host = useRef<HTMLDivElement>(null);
@@ -105,7 +109,7 @@ function Inner({ me }: { me: Profile }) {
     void import('../../twin/scene').then(({ TwinScene }) => {
       if (dead || !host.current) return;
       try {
-        made = new TwinScene(host.current, { motion: import.meta.env.MODE !== 'e2e' || localStorage.getItem('nexus.twin.motion.test') === '1', intro: import.meta.env.MODE !== 'e2e' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches, insets: () => (window.matchMedia('(min-width: 1180px)').matches ? { left: 282, right: 312 } : { left: 0, right: 0 }), onHover: (id, x, y) => setHover(id ? { id, x, y } : null), onSelect: (id) => setSelected(id) });
+        made = new TwinScene(host.current, { motion: import.meta.env.MODE !== 'e2e' || localStorage.getItem('nexus.twin.motion.test') === '1', intro: import.meta.env.MODE !== 'e2e' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches, insets: () => (!photoOn.current && window.matchMedia('(min-width: 1180px)').matches ? { left: 282, right: 312 } : { left: 0, right: 0 }), onHover: (id, x, y) => setHover(id ? { id, x, y } : null), onSelect: (id) => setSelected(id) });
         scene.current = made;
         if (import.meta.env.MODE === 'e2e') (window as unknown as { __twin?: TwinScene }).__twin = made;
         host.current.dataset.ready = 'true';
@@ -126,6 +130,8 @@ function Inner({ me }: { me: Profile }) {
   useEffect(() => { scene.current?.setFacilities(facilities); scene.current?.setSelected(selected); }, [facilities, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { scene.current?.setSelected(selected); }, [selected, layout]);
   useEffect(() => { scene.current?.setNight(night); }, [night, ready]);
+  useEffect(() => { photoOn.current = photo; if (photo) setSelected(null); scene.current?.refreshLayout(); }, [photo, ready]);
+  useEffect(() => { if (inside) setPhoto(false); }, [inside]);
   useEffect(() => { scene.current?.setLight(light || !!inside); }, [light, ready, inside]); // the outside stops moving while you are indoors
 
   // "Show in 3D" from an alert: fly to its flat or facility, or show everything with a note when it has no place.
@@ -188,8 +194,13 @@ function Inner({ me }: { me: Profile }) {
     return { title: k.title, lines: [k.subtitle, `Residents: ${k.residents.length ? k.residents.join(', ') : 'none listed yet'}`, ...(t ? [`Maintenance: ${TONE_LABEL[t]}`] : []), ...(k.mine ? ['Your flat'] : [])] };
   })();
 
+  const cameras = [
+    ...layout.towers.flatMap((t) => [...t.flats].sort((a, b) => a.floor - b.floor || a.number.localeCompare(b.number, undefined, { numeric: true })).map((f) => ({ id: f.id, label: `${f.number} ${tr('(floor')} ${f.floor})` }))),
+    ...facilities.map((f) => ({ id: f.id, label: f.title })),
+  ];
+
   return (
-    <div className={`twin-stage${night ? ' night' : ''}`}>
+    <div className={`twin-stage${night ? ' night' : ''}${photo ? ' photo' : ''}${photo && hideNames ? ' photo-nonames' : ''}`}>
       <div className="twin-view">
         <div ref={host} className="twin-canvas" role="group" aria-label={tr('3D view of the towers')} />
         {inside && byId.get(inside.flatId) && canEnter(me.role, inside.flatId === mineId) && (
@@ -201,6 +212,7 @@ function Inner({ me }: { me: Profile }) {
           {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={`twin-tab${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{label}</button>)}
         </div>
         <button type="button" className="twin-mode twin-detail" aria-pressed={light} onClick={toggleLight} title={tr('Light mode turns off shadows and reflections so the view runs smoothly on slower devices')}>{light ? tr('Light mode') : tr('Full detail')}</button>
+        {ready && !failed && !inside && <button type="button" className="twin-mode twin-photo" aria-pressed={photo} onClick={() => setPhoto((p) => !p)}>{tr('Photo mode')}</button>}
         <button type="button" className="twin-mode" aria-pressed={night} onClick={() => setNight((n) => !n)}>{night ? tr('Night') : tr('Day')}</button>
         {hover && tip && (
           <div className="twin-tip" aria-hidden="true" style={{ left: Math.min(hover.x + 16, window.innerWidth - 270), top: Math.min(hover.y + 16, window.innerHeight - 150) }}>
@@ -345,6 +357,7 @@ function Inner({ me }: { me: Profile }) {
           </section>
         )}
       </div>
+      {photo && <PhotoMode scene={scene.current} cameras={cameras} night={night} onNight={setNight} hideNames={hideNames} onHideNames={setHideNames} isAdmin={isAdmin} canShowcase onClose={() => setPhoto(false)} />}
     </div>
   );
 }
