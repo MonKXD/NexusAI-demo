@@ -416,3 +416,31 @@ html[data-text='xlarge'] body { zoom: 1.3; }
 .parcel-card p { margin: 0; }
 .parcel-card .btn { align-self: flex-start; }
 .parcel-photo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 0; }
+
+/* Inside a flat (Phase 39) */
+.interior { position: absolute; inset: 0; z-index: 6; background: #f3ede2; color: #1c2733; display: flex; flex-direction: column; border-radius: inherit; overflow: hidden; }
+.interior-canvas { position: absolute; inset: 0; }
+.interior-top { position: absolute; left: 10px; top: 10px; right: 10px; display: flex; gap: 10px; align-items: flex-start; z-index: 2; pointer-events: none; }
+.interior-top > * { pointer-events: auto; }
+.interior-top h2 { margin: 0; font-size: 1rem; }
+.interior-top p { margin: 0; }
+.interior-rooms { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,0.92); padding: 6px 10px 8px; z-index: 2; }
+.interior-more { max-height: 28vh; overflow-y: auto; }
+.interior-chips { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.interior-chips .btn { flex: none; }
+.interior-rooms p { margin: 0 0 2px; }
+.interior-chips .btn { padding: 2px 10px; min-height: 34px; width: auto; font-size: 0.85rem; }
+.interior-reads { margin: 4px 0; display: flex; flex-direction: column; gap: 1px; }
+.interior-rooms .btn.on { background: #14202b; color: #fff; }
+.interior-read.tone-bad { color: #b3261e; font-weight: 700; }
+.interior-note { position: absolute; top: 70px; left: 10px; right: 10px; z-index: 2; background: #fff; padding: 8px; border-radius: 8px; }
+.interior-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.interior-pin { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; background: rgba(255,255,255,0.92); border: 2px solid #8a97a5; border-radius: 8px; padding: 2px 8px; font-size: 0.72rem; line-height: 1.25; white-space: nowrap; }
+.interior-pin strong { font-size: 0.7rem; }
+.interior-pin.tone-ok { border-color: #2f9e6b; }
+.interior-pin.tone-bad { border-color: #e0482f; background: #fff1ee; color: #8f1d0f; }
+.interior-pin.pulse { animation: interior-pulse 0.9s ease-in-out infinite; }
+@keyframes interior-pulse { 50% { box-shadow: 0 0 0 7px rgba(224, 72, 47, 0.28); } }
+@media (prefers-reduced-motion: reduce) { .interior-pin.pulse { animation: none; } }
+.interior-stick { position: absolute; right: 14px; bottom: calc(100% + 10px); width: 116px; height: 116px; border-radius: 50%; background: rgba(20,32,43,0.18); border: 2px solid rgba(20,32,43,0.35); touch-action: none; z-index: 3; display: grid; place-items: center; }
+.interior-knob { width: 46px; height: 46px; border-radius: 50%; background: #14202b; opacity: 0.85; }

@@ -2,6 +2,9 @@ import { useT } from '../../i18n/I18nProvider';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ALERT_LABEL, alertTarget, parseAlert, type AlertTarget } from '../../twin/focus';
+import { DEFAULT_TYPE, LAYOUT_TYPES, TYPE_LABEL, canEnter, parseType, roomForAlert, type LayoutType } from '../../twin/interior';
+import { resetFlatType, setFlatType, watchFlatTypes } from '../../flatlayouts/service';
+import { InteriorView } from './InteriorView';
 import { watchAmenities, watchCounts } from '../../amenities/service';
 import { localDate, type Amenity } from '../../amenities/types';
 import { watchGates } from '../../gates/service';
@@ -37,6 +40,9 @@ function Inner({ me }: { me: Profile }) {
   const [flats, setFlats] = useState<Flat[] | null>(null);
   const [dir, setDir] = useState<DirEntry[]>([]);
   const [dirReady, setDirReady] = useState(false);
+  const [flatTypes, setFlatTypes] = useState<Map<string, LayoutType>>(new Map());
+  const [inside, setInside] = useState<{ flatId: string; room?: string } | null>(null);
+  const [typeErr, setTypeErr] = useState('');
   const [bills, setBills] = useState<Invoice[]>([]);
   const [amenities, setAmenities] = useState<Amenity[]>([]);
   const [parking, setParking] = useState<ParkingSlot[]>([]);
@@ -68,6 +74,7 @@ function Inner({ me }: { me: Profile }) {
   useEffect(() => watchDirectory(me, (d) => { setDir(d); setDirReady(true); }, () => { setDir([]); setDirReady(true); }), [me.uid]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []); // keeps "open now" and gate waits current
   const today = localDate(new Date(now));
+  useEffect(() => watchFlatTypes(me, setFlatTypes, () => setFlatTypes(new Map())), [me.uid]);
   useEffect(() => watchAmenities(me, setAmenities, () => setAmenities([])), [me.uid]);
   useEffect(() => watchParking(me, setParking, () => setParking([])), [me.uid]);
   useEffect(() => watchGates(me, setGates, () => setGates([])), [me.uid]); // only the admin, facility manager and guard may read gates: others get none
@@ -119,7 +126,7 @@ function Inner({ me }: { me: Profile }) {
   useEffect(() => { scene.current?.setFacilities(facilities); scene.current?.setSelected(selected); }, [facilities, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { scene.current?.setSelected(selected); }, [selected, layout]);
   useEffect(() => { scene.current?.setNight(night); }, [night, ready]);
-  useEffect(() => { scene.current?.setLight(light); }, [light, ready]);
+  useEffect(() => { scene.current?.setLight(light || !!inside); }, [light, ready, inside]); // the outside stops moving while you are indoors
 
   // "Show in 3D" from an alert: fly to its flat or facility, or show everything with a note when it has no place.
   const loc = useLocation();
@@ -140,7 +147,8 @@ function Inner({ me }: { me: Profile }) {
     if (target.kind === 'none') { scene.current?.showAll(); setSelected(null); return; }
     scene.current?.focusOn(target.id);
     setSelected(target.id);
-  }, [alert, ready, blocks, flats, layout, facilities, dir, dirReady, loc.search]);
+    if (target.kind === 'flat' && canEnter(me.role, target.id === mineId)) setInside({ flatId: target.id, room: roomForAlert(alert.type) }); // straight into the right room
+  }, [alert, ready, blocks, flats, layout, facilities, dir, dirReady, loc.search, me.role, mineId]);
   const closeAlert = () => { scene.current?.showAll(); setSelected(null); nav('/twin', { replace: true }); };
   const [moving, setMoving] = useState(false);
   useEffect(() => { setMoving(!!scene.current?.isMoving); }, [light, ready, layout]);
@@ -184,6 +192,9 @@ function Inner({ me }: { me: Profile }) {
     <div className={`twin-stage${night ? ' night' : ''}`}>
       <div className="twin-view">
         <div ref={host} className="twin-canvas" role="group" aria-label={tr('3D view of the towers')} />
+        {inside && byId.get(inside.flatId) && canEnter(me.role, inside.flatId === mineId) && (
+          <InteriorView key={inside.flatId} flatLabel={byId.get(inside.flatId)!.number} type={flatTypes.get(inside.flatId) ?? DEFAULT_TYPE} current={c} startRoom={inside.room} onExit={() => setInside(null)} />
+        )}
         <h1 className="twin-title">{tr('3D view')}</h1>
         {moving && <p className="twin-demo" role="note">{tr('Moving cars, people, birds and water are demo decoration. They show nothing real.')}</p>}
         <div className="twin-tabs" role="tablist" aria-label={tr('Views')}>
@@ -244,6 +255,16 @@ function Inner({ me }: { me: Profile }) {
             <p className="muted">{card.subtitle}</p>
             <p><strong>{tr('Residents:')}</strong> {card.residents.length ? card.residents.join(', ') : tr('No resident listed yet')}</p>
             {tone && <p><strong>{tr('Maintenance:')}</strong> <span className={`chip ${toneChip(tone)}`}>{TONE_LABEL[tone]}</span></p>}
+            {canEnter(me.role, shown.id === mineId) && <button type="button" className="btn" onClick={() => setInside({ flatId: shown.id })}>{tr('Enter flat')}</button>}
+            {isAdmin && (
+              <label className="field"><span>{tr('Typical layout for this flat')}</span>
+                <select value={flatTypes.get(shown.id) ?? ''} onChange={(e) => { setTypeErr(''); const v = e.target.value; const run = v ? setFlatType(me, shown.id, parseType(v)) : resetFlatType(me, shown.id); run.catch(() => setTypeErr(tr('The flat layout could not be saved'))); }}>
+                  <option value="">{tr('Default')} ({TYPE_LABEL[DEFAULT_TYPE]})</option>
+                  {LAYOUT_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+                </select>
+              </label>
+            )}
+            {typeErr && <p role="alert" className="form-error">{typeErr}</p>}
             {selected && <button type="button" className="btn ghost" onClick={() => setSelected(null)}>{tr('Close card')}</button>}
           </section>
         )}
