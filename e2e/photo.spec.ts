@@ -74,6 +74,25 @@ test.describe('Photo mode (Phase 41)', () => {
     expect(Math.abs(w / h - dim)).toBeLessThan(0.02);
   });
 
+  test('the label option burns a banner into the picture, and a plain picture has none', async ({ browser }) => {
+    test.setTimeout(100_000);
+    const p = await as(browser, 'resident');
+    await open3d(p);
+    await p.getByRole('button', { name: 'Photo mode' }).click();
+    const panel = photoPanel(p);
+    await panel.getByLabel('Picture size').selectOption({ label: 'Screen size (1x)' });
+    const save = async () => { const d = p.waitForEvent('download'); await panel.getByRole('button', { name: 'Save picture (PNG)' }).click(); return readFileSync((await (await d).path())!); };
+    const plain = await save();
+    await panel.getByLabel('Add a small "model, not a photo" label to the picture').check();
+    const marked = await save();
+    expect([...marked.subarray(0, 8)]).toEqual(PNG);
+    expect(marked.readUInt32BE(16)).toBe(plain.readUInt32BE(16));
+    expect(marked.readUInt32BE(20)).toBe(plain.readUInt32BE(20));
+    expect(marked.equals(plain)).toBe(false);
+    // no Share button here (no Share sheet in this browser) - nothing broken
+    await expect(panel.getByRole('button', { name: 'Share the last picture' })).toHaveCount(await p.evaluate(() => (typeof navigator.share === 'function' && !!navigator.canShare) ? 1 : 0));
+  });
+
   test('only the admin can save camera paths; they stay on the device and survive a reload', async ({ browser }) => {
     test.setTimeout(100_000);
     const res = await as(browser, 'resident');

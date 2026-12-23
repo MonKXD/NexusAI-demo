@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useT } from '../../i18n/I18nProvider';
 import { MAX_PATHS, MAX_POINTS, PATHS_KEY, SIZE_LABEL, addPath, builtInPath, checkPath, parsePaths, photoName, photoSize, videoName, type CamPath, type SizeChoice, type View } from '../../twin/photo';
-import { saveBlob } from '../../twin/saveBlob';
+import { saveBlob, addWatermark, canShareFile } from '../../twin/saveBlob';
 import type { TwinScene } from '../../twin/scene';
 
 export interface CameraChoice { id: string; label: string }
@@ -37,6 +37,8 @@ export function PhotoMode({ scene, cameras, night, onNight, hideNames, onHideNam
   }, [busy, onClose]);
   useEffect(() => () => abort.current?.abort(), []);
 
+  const [mark, setMark] = useState(false);
+  const [last, setLast] = useState<{ blob: Blob; file: string } | null>(null);
   const rest = scene?.restView ?? null;
   const builtin = rest ? builtInPath(rest.pos, rest.target) : null;
   const all = [...(builtin ? [builtin] : []), ...paths];
@@ -63,13 +65,25 @@ export function PhotoMode({ scene, cameras, night, onNight, hideNames, onHideNam
     const s = photoSize(size, cw, ch, Math.min(scene.maxSide, light ? 2048 : 4096));
     setBusy(true); setMsg('');
     try {
-      const blob = await scene.snapshot(s.w, s.h);
+      let blob = await scene.snapshot(s.w, s.h);
+      if (mark) blob = await addWatermark(blob, tr('Nexus AI 3D model, not a real photo'));
       const file = photoName(new Date());
       saveBlob(blob, file);
+      setLast({ blob, file });
       setMsg(tr('Picture saved: {file} ({w} × {h}).', { file, w: String(s.w), h: String(s.h) }) + (s.capped ? ' ' + tr('This device could not draw it any bigger.') : ''));
     } catch {
       setMsg(tr('This device could not draw a picture that big. Try a smaller size.'));
     } finally { setBusy(false); }
+  };
+
+  const share = async () => {
+    if (!last) return;
+    try {
+      await navigator.share({ files: [new File([last.blob], last.file, { type: 'image/png' })], title: 'Nexus AI' });
+      setMsg(tr('Picture shared.'));
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') setMsg(tr('This device could not share the picture.'));
+    }
   };
 
   const record = async () => {
@@ -126,7 +140,9 @@ export function PhotoMode({ scene, cameras, night, onNight, hideNames, onHideNam
         </label>
       </div>
       <label className="photo-check"><input type="checkbox" checked={hideNames} onChange={(e) => onHideNames(e.target.checked)} /> {tr('Hide place names while framing')}</label>
+      <label className="photo-check"><input type="checkbox" checked={mark} onChange={(e) => setMark(e.target.checked)} disabled={busy} /> {tr('Add a small "model, not a photo" label to the picture')}</label>
       <button type="button" className="btn" onClick={photo} disabled={busy || !scene}>{tr('Save picture (PNG)')}</button>
+      {last && canShareFile(last.blob, last.file) && <button type="button" className="btn ghost" onClick={share} disabled={busy}>{tr('Share the last picture')}</button>}
 
       <h3>{tr('Fly-through video')}</h3>
       {scene && !scene.canRecord ? <p className="small muted" role="note">{tr('This browser cannot record video. Try Chrome, Edge or Firefox on a computer.')}</p> : (

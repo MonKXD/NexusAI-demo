@@ -5,6 +5,8 @@
 - **Camera:** keep the current view, the whole society, any flat or facility, or the first or last frame of a saved path. Drag the view to frame the shot.
 - **Time of day:** Day or Night (the same lighting as the 3D view's Day / Night button).
 - **Picture size:** screen size (1x), sharp (2x), or the largest (up to 4096 px wide). The size is cut down to what the device can draw (low-end devices: 2048 px); the message after saving says so. The shape of your screen is kept.
+- **Label option:** tick "Add a small model, not a photo label" to burn that text into the picture.
+- **Share the last picture** appears after saving, only on devices whose browser can share files (most phones). Untested on real phones.
 - **Save picture (PNG)** saves `nexus-3d-<date>-<time>.png` to the device. Place names, the alert ring and the on-screen controls are not in the picture.
 - Everyone who can open the 3D view can use photo mode. **Nothing is uploaded.**
 
