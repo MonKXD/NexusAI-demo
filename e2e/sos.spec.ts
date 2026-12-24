@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { signInOk } from './helpers';
+import { signInOk, sosSent } from './helpers';
 
 const fast = (page: Page) => page.addInitScript(() => localStorage.setItem('nexus.sos.test', '1'));
 async function hold(page: Page) {
@@ -53,7 +53,7 @@ test.describe('SOS (Phase 20)', () => {
     await signInOk(p1, sender.key);
     await p1.goto('/sos');
     await hold(p1);
-    await expect(p1.getByText(/SOS sent to your society/)).toBeVisible({ timeout: 8000 });
+    await sosSent(p1);
     await p1.getByRole('button', { name: 'Done' }).click();
     await hold(p1);
     await expect(p1.getByText('SOS was NOT sent.')).toBeVisible({ timeout: 8000 });

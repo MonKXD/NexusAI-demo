@@ -29,3 +29,15 @@ export async function signUpUi(page: Page, o: { name: string; email: string; soc
   if (o.role) await page.getByLabel(/^I am joining as/).selectOption({ label: o.role });
   await page.getByRole('button', { name: 'Create account' }).click();
 }
+
+/**
+ * Waits for the app's own answer to an SOS: it tries each responder for up to 10 seconds, twice, so a slow test server can need up to 20.
+ * "NOT sent" fails at once, and a slow send is printed, so a failure says which of the two it was.
+ */
+export async function sosSent(p: Page) {
+  const from = Date.now(), sent = p.getByText(/SOS sent to your society/), refused = p.getByText('SOS was NOT sent.');
+  await expect(sent.or(refused)).toBeVisible({ timeout: 22_000 });
+  const ms = Date.now() - from;
+  if (ms > 3000) console.log(`SOS answer took ${ms} ms`);
+  expect(await refused.count(), `the app said "SOS was NOT sent" after ${ms} ms`).toBe(0);
+}

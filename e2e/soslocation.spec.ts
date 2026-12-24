@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { signInOk } from './helpers';
+import { signInOk, sosSent } from './helpers';
 
 async function as(browser: Browser, key: string): Promise<Page> {
   const p = await (await browser.newContext()).newPage();
@@ -13,7 +13,7 @@ async function pressSos(p: Page) {
   await p.mouse.down();
   await expect(p.getByText(/Sending SOS in \d+ seconds/)).toBeVisible({ timeout: 3000 });
   await p.mouse.up();
-  await expect(p.getByText(/SOS sent to your society/)).toBeVisible({ timeout: 8000 });
+  await sosSent(p);
 }
 
 test.describe('SOS share location (Phase 29)', () => {

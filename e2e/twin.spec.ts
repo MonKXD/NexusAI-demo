@@ -52,18 +52,20 @@ test.describe('3D view (Phase 11c)', () => {
   test('facilities: an amenity card shows live status and a link; gates are for the admin only; the tank level is admin only', async ({ browser }, info) => {
     const int = (n: number) => ({ integerValue: String(n) });
     const bool = (b: boolean) => ({ booleanValue: b });
+    const own = `${info.project.name}${info.repeatEachIndex || ''}`; // each copy of this test has its own records
     const name = `Twin Hall ${info.project.name} ${Date.now()}`;
-    await writeDoc(`societies/s1/amenities/twinfac-${info.project.name}`, { name: str(name), openTime: str('00:00'), closeTime: str('23:59'), slotMinutes: int(60), capacity: int(4), active: bool(true) });
-    await writeDoc(`societies/s1/gates/twingate-${info.project.name}`, { name: str(`Twin Gate ${info.project.name}`), location: str('North'), demo: bool(true), boardId: str(''), state: str('closed'), command: str(''), commandBy: str(''), commandLog: str(''), createdBy: str('x') });
+    await writeDoc(`societies/s1/amenities/twinfac-${own}`, { name: str(name), openTime: str('00:00'), closeTime: str('23:59'), slotMinutes: int(60), capacity: int(4), active: bool(true) });
+    await writeDoc(`societies/s1/gates/twingate-${own}`, { name: str(`Twin Gate ${info.project.name}`), location: str('North'), demo: bool(true), boardId: str(''), state: str('closed'), command: str(''), commandBy: str(''), commandLog: str(''), createdBy: str('x') });
     const r = await as(browser, 'resident');
     await open(r.page);
     await expect(r.page.locator('.twin-canvas[data-ready="true"]')).toBeVisible();
-    const amen = `fac:amenity:twinfac-${info.project.name}`, gate = `fac:gate:twingate-${info.project.name}`;
+    const amen = `fac:amenity:twinfac-${own}`, gate = `fac:gate:twingate-${own}`;
     const known = (page: Page, id: string) => page.evaluate((i) => !!(window as unknown as { __twin?: { screenPointOf: (id: string) => unknown } }).__twin?.screenPointOf(i), id);
     await expect(async () => expect(await known(r.page, amen)).toBe(true)).toPass({ timeout: 10_000 });
     expect(await known(r.page, gate)).toBe(false); // residents cannot read gates, so none is drawn
-    await tap(r.page, [amen]);
     const card = r.page.getByRole('region', { name: `Card for ${name}` });
+    // Another test may add or remove an amenity between finding the spot and tapping it, which moves the whole row: then find it again.
+    await expect(async () => { await tap(r.page, [amen]); await expect(card).toBeVisible({ timeout: 2000 }); }).toPass({ timeout: 30_000 });
     await expect(card.getByText('Live')).toBeVisible();
     await expect(card.getByText(/Open now/)).toBeVisible();
     await expect(card.getByText(/^Hours 00:00–23:59/)).toBeVisible();
@@ -72,10 +74,13 @@ test.describe('3D view (Phase 11c)', () => {
     await r.ctx.close();
     const a = await as(browser, 'admin1');
     await open(a.page);
+    await expect(a.page.locator('.twin-canvas[data-ready="true"]')).toBeVisible({ timeout: 30_000 }); // drawn without a graphics card here, so it can be slow
     await expect(async () => expect(await known(a.page, gate)).toBe(true)).toPass({ timeout: 10_000 });
-    const hov = await spot(a.page, [amen]);
-    await a.page.mouse.move(hov.x, hov.y);
-    await expect(a.page.locator('.twin-tip')).toContainText(name);
+    await expect(async () => {
+      const hov = await spot(a.page, [amen]);
+      await a.page.mouse.move(hov.x + 1, hov.y); await a.page.mouse.move(hov.x, hov.y);
+      await expect(a.page.locator('.twin-tip')).toContainText(name, { timeout: 1500 });
+    }).toPass({ timeout: 30_000 });
     await expect(a.page.locator('.twin-tip')).toContainText(/Open now/);
     await a.ctx.close();
   });

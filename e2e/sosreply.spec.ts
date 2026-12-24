@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { signInOk } from './helpers';
+import { signInOk, sosSent } from './helpers';
 
 async function as(browser: Browser, key: string): Promise<Page> {
   const p = await (await browser.newContext()).newPage();
@@ -21,7 +21,7 @@ test.describe('SOS replies (Phase 28)', () => {
     await sp.mouse.down();
     await expect(sp.getByText(/Sending SOS in \d+ seconds/)).toBeVisible({ timeout: 3000 });
     await sp.mouse.up();
-    await expect(sp.getByText(/SOS sent to your society/)).toBeVisible({ timeout: 8000 });
+    await sosSent(sp);
     await expect(sp.getByText(/Nobody has confirmed they saw it yet/)).toBeVisible();
 
     const g = await as(browser, 'guard');
