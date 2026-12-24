@@ -10,7 +10,7 @@ import { motionAllowed } from './motion';
 import { VIDEO_TYPES, samplePath, type CamPath, type View } from './photo';
 import { buildFacility } from './facilityMeshes';
 import { isFacilityId, type TwinFacility } from './facilities';
-import { CELL_H, CELL_W, MINE_COLOUR, NEUTRAL_COLOUR, TOWER_DEPTH, type TwinFlat, type TwinLayout } from './layout';
+import { CELL_H, CELL_W, MINE_COLOUR, NEUTRAL_COLOUR, TOWER_DEPTH, seenFrom, type TwinFlat, type TwinLayout, type TwinTower } from './layout';
 
 export interface SceneEvents {
   /** Pixels at the left and right that panels cover, so the towers are framed in the open middle. */
@@ -75,6 +75,7 @@ export class TwinScene {
   private ray = new Raycaster();
   private slabs: InstancedMesh | null = null;
   private flats: TwinFlat[] = [];
+  private towers: TwinTower[] = [];
   private index = new Map<string, number>();
   private markMine = new LineSegments(new EdgesGeometry(new BoxGeometry(1, 1, 1)), new LineBasicMaterial({ color: MARK_MINE }));
   private markSel = new LineSegments(new EdgesGeometry(new BoxGeometry(1, 1, 1)), new LineBasicMaterial({ color: MARK_SEL }));
@@ -95,6 +96,9 @@ export class TwinScene {
   private lawnMat = new MeshStandardMaterial({ color: DAY.lawn, roughness: 1 });
   private roadMat = new MeshStandardMaterial({ color: DAY.road, roughness: 0.9 });
   private concrete = new MeshStandardMaterial({ color: 0xeceeef, roughness: 0.85 });
+  private plaster = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
+  private frame = new MeshStandardMaterial({ color: 0x4a5057, roughness: 0.5, metalness: 0.3 });
+  private railGlass = new MeshStandardMaterial({ color: 0xcfe3ee, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.38, depthWrite: false });
   private dark = new MeshStandardMaterial({ color: 0xc9ced3, roughness: 0.8 });
   private glass = new MeshStandardMaterial({ color: 0xffffff, metalness: 0.4, roughness: 0.22, envMapIntensity: 1.4, emissive: 0xffffff, emissiveIntensity: 0 });
   private fillerMat = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
@@ -224,7 +228,7 @@ export class TwinScene {
     this.hemi.intensity = k.hemi + (this.light ? 0.35 : 0); this.sun.intensity = k.sun; this.scene.environmentIntensity = k.env;
     this.glass.emissiveIntensity = k.glow; this.lampMat.emissiveIntensity = k.lamp;
     this.renderer.toneMappingExposure = k.exposure;
-    this.fillerMat.color.setHex(k.filler); this.concrete.color.setHex(k.concrete); this.dark.color.setHex(k.trim);
+    this.fillerMat.color.setHex(k.filler); this.plaster.color.setHex(on ? 0x6f7888 : 0xffffff); this.frame.color.setHex(on ? 0x2b3038 : 0x4a5057); this.concrete.color.setHex(k.concrete); this.dark.color.setHex(k.trim);
     if (this.colourMap) this.setColours(this.colourMap); else this.draw();
   }
   get isNight() { return this.night; }
@@ -245,18 +249,20 @@ export class TwinScene {
   }
   get isLight() { return this.light; }
   get isMoving() { return this.moving; }
+  /** How many flat fronts of a saved plan a tower has, and how many have no flat, for tests. */
+  layoutOf(block: string) { const f = this.towers.find((t) => t.name === block)?.fronts ?? []; return { fronts: f.length, empty: f.filter((x) => x.empty).length }; }
 
   private syncMotion() {
     const want = !!this.ev.motion && motionAllowed(this.light, this.reduced) && !!this.life;
     if (want === this.moving) return;
     this.moving = want;
     cancelAnimationFrame(this.anim);
-    if (want) { this.lastFrame = 0; this.anim = requestAnimationFrame(this.frame); }
+    if (want) { this.lastFrame = 0; this.anim = requestAnimationFrame(this.tick); }
   }
 
-  private frame = (now: number) => {
+  private tick = (now: number) => {
     if (!this.moving) return;
-    this.anim = requestAnimationFrame(this.frame);
+    this.anim = requestAnimationFrame(this.tick);
     if (now - this.lastFrame < 33) return; // about 30 pictures a second is plenty and easy on phones
     const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0;
     this.lastFrame = now; this.clock += dt;
@@ -281,6 +287,7 @@ export class TwinScene {
   setLayout(l: TwinLayout) {
     this.clearWorld();
     this.flats = l.flats;
+    this.towers = l.towers;
     this.index = new Map(l.flats.map((f, i) => [f.id, i]));
     const m = new Matrix4();
     const add = <T extends Mesh | InstancedMesh>(o: T, shadow = true): T => { o.castShadow = shadow; o.receiveShadow = true; this.world.add(o); return o; };
@@ -307,9 +314,13 @@ export class TwinScene {
       const base = add(new Mesh(new BoxGeometry(t.width + 0.9, 0.14, t.depth + 0.9), this.dark));
       base.position.set(t.x + t.width / 2, 0.07, 0);
       const cols = Math.round(t.width / CELL_W), rows = Math.round(t.height / CELL_H);
-      for (let i = 0; i <= cols; i++) fins.push(new Matrix4().compose(new Vector3(t.x + i * CELL_W, t.height / 2, TOWER_DEPTH / 2 + 0.03), IDENTITY, new Vector3(0.1, t.height, 0.26)));
-      for (let r = 0; r <= rows; r++) ledges.push(new Matrix4().compose(new Vector3(t.x + t.width / 2, r * CELL_H, TOWER_DEPTH / 2 + 0.09), IDENTITY, new Vector3(t.width + 0.1, 0.07, 0.36)));
-      for (let r = 3; r < rows; r += 3) { // green terraces: planter boxes on some floors, a different pattern on each tower
+      const real = t.fronts.length > 0; // a saved plan: its own windows and balconies instead of the standard fins
+      if (real) this.buildFronts(t, add);
+      const finRows = real ? t.plainRows : [t.height / 2], finH = real ? CELL_H : t.height;
+      for (const y of finRows) for (let i = 0; i <= cols; i++) fins.push(new Matrix4().compose(new Vector3(t.x + i * CELL_W, y, TOWER_DEPTH / 2 + 0.03), IDENTITY, new Vector3(0.1, finH, 0.26)));
+      if (real) for (let r = 0; r <= rows; r++) for (const s of [-1, 1]) ledges.push(new Matrix4().compose(new Vector3(t.x + t.width / 2, r * CELL_H, s * (TOWER_DEPTH / 2 + 0.08)), IDENTITY, new Vector3(t.width + 0.06, 0.05, 0.2)));
+      else for (let r = 0; r <= rows; r++) ledges.push(new Matrix4().compose(new Vector3(t.x + t.width / 2, r * CELL_H, TOWER_DEPTH / 2 + 0.09), IDENTITY, new Vector3(t.width + 0.1, 0.07, 0.36)));
+      if (!real) for (let r = 3; r < rows; r += 3) { // green terraces: planter boxes on some floors, a different pattern on each tower
         for (let i = 0; i < cols; i++) if (rt() < 0.55) planters.push(new Matrix4().compose(new Vector3(t.x + (i + 0.5) * CELL_W, r * CELL_H + 0.1, TOWER_DEPTH / 2 + 0.3), IDENTITY, new Vector3(CELL_W * 0.86, 0.2, 0.5)));
       }
       if (t.height >= 5 && Math.round(t.x) % 2 === 0) { // a roof garden on some towers
@@ -324,7 +335,8 @@ export class TwinScene {
       this.labels.push({ el, at: new Vector3(t.x + t.width / 2, t.height + 1.1, 0) });
     }
     const trim = (ms: Matrix4[]) => { const mesh = add(new InstancedMesh(new BoxGeometry(1, 1, 1), this.concrete, ms.length)); ms.forEach((x, i) => mesh.setMatrixAt(i, x)); return mesh; };
-    if (fins.length) { trim(fins); trim(ledges); }
+    if (fins.length) trim(fins);
+    if (ledges.length) trim(ledges);
     if (planters.length) { const pm = add(new InstancedMesh(new BoxGeometry(1, 1, 1), this.gardenMat, planters.length)); planters.forEach((x, i) => pm.setMatrixAt(i, x)); }
 
     if (l.flats.length) {
@@ -366,6 +378,43 @@ export class TwinScene {
   }
 
 
+  /** The outside of a tower with a saved plan: plastered walls with the plan's windows, frames, balconies and railings, on both sides. */
+  private buildFronts(t: TwinTower, add: <T extends Mesh | InstancedMesh>(o: T, shadow?: boolean) => T) {
+    const walls: Matrix4[] = [], tones: number[] = [], frames: Matrix4[] = [], slabs: Matrix4[] = [], glass: Matrix4[] = [], panes: Matrix4[] = [];
+    const box = (x1: number, x2: number, y1: number, y2: number, z: number, d: number) => new Matrix4().compose(new Vector3((x1 + x2) / 2, (y1 + y2) / 2, z), IDENTITY, new Vector3(Math.max(0.001, x2 - x1), Math.max(0.001, y2 - y1), d));
+    for (const f of t.fronts) {
+      const s = f.back ? -1 : 1, z0 = s * (TOWER_DEPTH / 2), y0 = f.y - CELL_H / 2, a = f.x - f.w / 2, b = f.x + f.w / 2;
+      if (f.empty) panes.push(box(a + 0.03, b - 0.03, y0 + 0.05, y0 + CELL_H - 0.05, z0, 0.12)); // rooms behind the windows, but no flat to open
+      const wall = (x1: number, x2: number, y1: number, y2: number) => { if (x2 - x1 > 0.004 && y2 - y1 > 0.004) { walls.push(box(x1, x2, y1, y2, z0 + s * 0.075, 0.09)); tones.push(f.tone); } };
+      const holes = [...f.balconies.map(([p, q]) => ({ p: p + 0.03, q: q - 0.03, sill: 0.03, tall: true })), ...f.windows.filter(([p, q]) => !f.balconies.some(([u, v]) => p < v && q > u)).map(([p, q]) => ({ p, q, sill: 0.3, tall: false }))]
+        .map((h) => ({ ...h, p: Math.max(a + 0.02, h.p), q: Math.min(b - 0.02, h.q) })).filter((h) => h.q - h.p > 0.03).sort((p, q) => p.p - q.p);
+      let x = a; const top = y0 + CELL_H * 0.86;
+      for (const h of holes) {
+        const p = Math.max(x, h.p); if (h.q <= p) continue;
+        wall(x, p, y0, y0 + CELL_H); wall(p, h.q, y0, y0 + h.sill); wall(p, h.q, top, y0 + CELL_H);
+        const n = Math.max(1, Math.round((h.q - p) / 0.33)), zf = z0 + s * 0.08;
+        for (let i = 0; i <= n; i++) { const c = p + ((h.q - p) * i) / n; frames.push(box(c - 0.008, c + 0.008, y0 + h.sill, top, zf, 0.04)); }
+        frames.push(box(p, h.q, top - 0.018, top, zf, 0.04), box(p, h.q, y0 + h.sill, y0 + h.sill + 0.018, zf, 0.04));
+        if (!h.tall) slabs.push(box(p - 0.02, h.q + 0.02, y0 + h.sill - 0.025, y0 + h.sill, z0 + s * 0.13, 0.07), box(p - 0.03, h.q + 0.03, top + 0.01, top + 0.03, z0 + s * 0.17, 0.14)); // a sill and a small sunshade
+        x = h.q;
+      }
+      wall(x, b, y0, y0 + CELL_H);
+      for (const [p, q] of f.balconies) {
+        const out = 0.34, zo = z0 + s * (0.12 + out), u = Math.max(a, p - 0.02), v = Math.min(b, q + 0.02), rail = y0 + 0.4;
+        slabs.push(box(u, v, y0 - 0.03, y0 + 0.03, z0 + s * (0.12 + out / 2), out));
+        glass.push(box(u + 0.01, v - 0.01, y0 + 0.05, rail, zo - s * 0.02, 0.012));
+        frames.push(box(u, v, rail, rail + 0.02, zo - s * 0.02, 0.03));
+        for (const e of [u + 0.01, v - 0.01]) { glass.push(box(e - 0.005, e + 0.005, y0 + 0.05, rail, z0 + s * (0.12 + out / 2), out - 0.04)); frames.push(box(e - 0.01, e + 0.01, rail, rail + 0.02, z0 + s * (0.12 + out / 2), out - 0.02), box(e - 0.01, e + 0.01, y0 + 0.03, rail, zo - s * 0.02, 0.02)); }
+      }
+    }
+    const many = (ms: Matrix4[], mat: Material, shadow = true) => { if (!ms.length) return null; const mesh = add(new InstancedMesh(new BoxGeometry(1, 1, 1), mat, ms.length), shadow); ms.forEach((x, i) => mesh.setMatrixAt(i, x)); return mesh; };
+    const w = many(walls, this.plaster), tone = [new Color(0xe9dfcf), new Color(0xd3bfa5)];
+    if (w) tones.forEach((k, i) => w.setColorAt(i, tone[k]));
+    many(frames, this.frame, false); many(slabs, this.concrete); many(glass, this.railGlass, false);
+    const e = many(panes, this.glass, false);
+    if (e) panes.forEach((_, i) => e.setColorAt(i, new Color(0x8296a5)));
+  }
+
   private flyRaf = 0;
   /** Smooth move of the camera and what it looks at. With less-motion on (or `jump`) it just goes there. */
   private flyCamera(pos: Vector3, target: Vector3, jump = false) {
@@ -388,8 +437,8 @@ export class TwinScene {
     const fac = isFacilityId(id) ? this.facs.find((x) => x.id === id) : undefined;
     const f = fac ? undefined : this.flats[this.index.get(id) ?? -1];
     if (!fac && !f) return false;
-    const at = fac ? new Vector3(fac.x, Math.max(fac.h, 0.6) / 2, fac.z) : new Vector3(f!.x, f!.y, f!.z + 0.1);
-    const pos = fac ? at.clone().add(new Vector3(9, Math.max(fac.h, 2) * 0.6 + 3, 9)) : at.clone().add(new Vector3(0, 0.9, 7));
+    const at = fac ? new Vector3(fac.x, Math.max(fac.h, 0.6) / 2, fac.z) : new Vector3(f!.x, f!.y, f!.z + Math.sign(f!.z) * 0.1);
+    const pos = fac ? at.clone().add(new Vector3(9, Math.max(fac.h, 2) * 0.6 + 3, 9)) : at.clone().add(new Vector3(0, 0.9, Math.sign(f!.z) * 7)); // a flat at the back is seen from the back
     this.flyCamera(pos, at, jump);
     if (ring) this.setPulse(at, fac ? Math.max(fac.w, fac.d) * 0.7 + 0.8 : Math.max(f!.w, f!.h) * 0.75); else this.setPulse(null, 0);
     return true;
@@ -717,7 +766,9 @@ export class TwinScene {
   private pick(e: PointerEvent): string | null {
     const r = this.renderer.domElement.getBoundingClientRect();
     this.ray.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
-    const flat = this.slabs ? this.ray.intersectObject(this.slabs)[0] : undefined;
+    // a tower with a saved plan has flats on two sides: only the side you look at can be tapped, never a flat through the building
+    const planned = new Set(this.towers.filter((t) => t.fronts.length).map((t) => t.name));
+    const flat = this.slabs ? this.ray.intersectObject(this.slabs).find((h) => { const f = this.flats[h.instanceId ?? -1]; return f && seenFrom(f, this.ray.ray.direction.z, planned.has(f.block)); }) : undefined;
     const fac = this.ray.intersectObjects(this.facGroup.children, true)[0];
     let facId: string | null = null;
     for (let o: Object3D | null = fac ? fac.object : null; o && !facId; o = o.parent) if (typeof o.userData.fid === 'string') facId = o.userData.fid;
@@ -738,7 +789,7 @@ export class TwinScene {
     const f = fac ? undefined : this.flats[this.index.get(id) ?? -1];
     if (!f && !fac) return null;
     this.camera.updateMatrixWorld();
-    const p = (fac ? new Vector3(fac.x, Math.max(fac.h, 0.6) * 0.6, fac.z + fac.d / 2) : new Vector3(f!.x, f!.y, f!.z + 0.1)).project(this.camera);
+    const p = (fac ? new Vector3(fac.x, Math.max(fac.h, 0.6) * 0.6, fac.z + fac.d / 2) : new Vector3(f!.x, f!.y, f!.z + Math.sign(f!.z) * 0.1)).project(this.camera);
     const r = this.renderer.domElement.getBoundingClientRect();
     return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
   }
@@ -752,7 +803,7 @@ export class TwinScene {
     this.controls.dispose();
     this.setFacilities([]);
     this.clearWorld();
-    for (const m of [this.groundMat, this.plazaMat, this.lawnMat, this.courtMat, this.gardenMat, this.roadMat, this.concrete, this.dark, this.glass, this.fillerMat, this.lampMat]) m.dispose();
+    for (const m of [this.groundMat, this.plazaMat, this.lawnMat, this.courtMat, this.gardenMat, this.roadMat, this.concrete, this.dark, this.glass, this.fillerMat, this.lampMat, this.plaster, this.frame, this.railGlass]) m.dispose();
     this.facade.dispose(); this.sky.dispose(); this.envTex.dispose();
     this.renderer.dispose();
     el.remove();

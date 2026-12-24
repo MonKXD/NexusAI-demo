@@ -1,5 +1,6 @@
 import { groupFlats } from '../society/types';
 import type { Block, Flat } from '../society/types';
+import { MAX_FLOORS, matchFlats, slotBox, slotFront, slotOrder, type FloorPlanDoc } from '../plans/types';
 
 // The 3D view is built from the blocks and flats the admin entered. Nothing here is a real building model: every tower is a
 // plain box with one slab per flat on its front, stacked by floor. This file only works out WHERE things go (and is tested).
@@ -9,9 +10,13 @@ export const CELL_H = 1.1;
 export const TOWER_DEPTH = 3;
 export const TOWER_GAP = 2.5;
 export const SLAB_GAP = 0.12;
+/** Scene units per metre of a saved floor plan: the same scale as the height of a floor (3 m), so windows and balconies have their true shape. */
+export const PLAN_UNIT = CELL_H / 3;
 
 export interface TwinFlat { id: string; number: string; block: string; floor: number; x: number; y: number; z: number; w: number; h: number; d: number }
-export interface TwinTower { name: string; x: number; width: number; height: number; depth: number; flats: TwinFlat[] }
+/** The outside wall of one flat of a saved plan on one floor: where its windows and balconies are. `empty`: no flat of the society is there. */
+export interface TwinFront { x: number; y: number; w: number; back: boolean; empty: boolean; tone: number; windows: [number, number][]; balconies: [number, number][] }
+export interface TwinTower { name: string; x: number; width: number; height: number; depth: number; flats: TwinFlat[]; fronts: TwinFront[]; /** the middles of the floors no plan covers */ plainRows: number[] }
 export interface TwinLayout { towers: TwinTower[]; flats: TwinFlat[]; width: number; height: number; depth: number; emptyBlocks: string[] }
 
 /**
@@ -19,24 +24,48 @@ export interface TwinLayout { towers: TwinTower[]; flats: TwinFlat[]; width: num
  * that skips a floor number is not drawn with a hole. Flats of one floor sit side by side in natural order (A-2 before A-10).
  * Blocks with no flats are not drawn and are listed in `emptyBlocks`.
  */
-export function layoutTwin(blocks: Block[], flats: Flat[]): TwinLayout {
+export function layoutTwin(blocks: Block[], flats: Flat[], plans: FloorPlanDoc[] = []): TwinLayout {
   const groups = groupFlats(blocks, flats);
   const towers: TwinTower[] = [];
   const emptyBlocks: string[] = [];
   let cursor = 0;
   for (const g of groups) {
     if (g.floors.length === 0) { emptyBlocks.push(g.name); continue; }
-    const levels = [...g.floors].sort((a, b) => a.floor - b.floor); // ground first
-    const cols = Math.max(...levels.map((l) => l.flats.length));
-    const width = cols * CELL_W;
-    const height = levels.length * CELL_H;
-    const placed: TwinFlat[] = [];
+    const mine = plans.filter((p) => p.block === g.name);
+    // The floors a block has: those with flats, plus every floor a saved plan covers (the real floor count).
+    const byFloor = new Map(g.floors.map((l) => [l.floor, l.flats]));
+    for (const p of mine) for (let f = p.floorFrom; f <= Math.min(p.floorTo, p.floorFrom + MAX_FLOORS - 1); f++) if (!byFloor.has(f)) byFloor.set(f, []);
+    const levels = [...byFloor.entries()].sort((a, b) => a[0] - b[0]).map(([floor, fl]) => ({ floor, flats: fl })); // ground first
+    const placed: TwinFlat[] = [], fronts: TwinFront[] = [], plainRows: number[] = [];
+    let width = CELL_W;
     levels.forEach((lvl, row) => {
+      const y = row * CELL_H + CELL_H / 2;
+      const plan = mine.find((p) => lvl.floor >= p.floorFrom && lvl.floor <= p.floorTo);
+      const taken = plan ? matchFlats(plan.layout, lvl.flats) : null;
+      if (plan) {
+        const used = new Set(taken!.values()), at = (v: number) => cursor + v * PLAN_UNIT;
+        slotOrder(plan.layout).forEach((s, i) => {
+          const b = slotBox(plan.layout, s.id)!, f = slotFront(plan.layout, s.id)!, span = ([p, q]: [number, number]): [number, number] => [at(p), at(q)];
+          fronts.push({ x: at((b.x1 + b.x2) / 2), y, w: (b.x2 - b.x1) * PLAN_UNIT, back: f.back, empty: !used.has(s.id), tone: i % 2, windows: f.windows.map(span), balconies: f.balconies.map(span) });
+        });
+      } else plainRows.push(y);
+      let edge = plan ? plan.layout.width * PLAN_UNIT : 0;
       lvl.flats.forEach((f, col) => {
-        placed.push({ id: f.id, number: f.number, block: g.name, floor: lvl.floor, x: cursor + col * CELL_W + CELL_W / 2, y: row * CELL_H + CELL_H / 2, z: TOWER_DEPTH / 2, w: CELL_W - SLAB_GAP, h: CELL_H - SLAB_GAP, d: 0.12 });
+        const slot = taken?.get(f.id), box = slot ? slotBox(plan!.layout, slot) : null;
+        if (plan && box) {
+          const w = (box.x2 - box.x1) * PLAN_UNIT;
+          placed.push({ id: f.id, number: f.number, block: g.name, floor: lvl.floor, x: cursor + (box.x1 + box.x2) / 2 * PLAN_UNIT, y, z: slotFront(plan.layout, slot!)!.back ? -TOWER_DEPTH / 2 : TOWER_DEPTH / 2, w: w - SLAB_GAP, h: CELL_H - SLAB_GAP, d: 0.12 });
+        } else if (plan) { // more flats on this floor than the plan has: the extras go to the right, in standard slabs
+          placed.push({ id: f.id, number: f.number, block: g.name, floor: lvl.floor, x: cursor + edge + CELL_W / 2, y, z: TOWER_DEPTH / 2, w: CELL_W - SLAB_GAP, h: CELL_H - SLAB_GAP, d: 0.12 });
+          edge += CELL_W;
+        } else {
+          placed.push({ id: f.id, number: f.number, block: g.name, floor: lvl.floor, x: cursor + col * CELL_W + CELL_W / 2, y, z: TOWER_DEPTH / 2, w: CELL_W - SLAB_GAP, h: CELL_H - SLAB_GAP, d: 0.12 });
+        }
       });
+      width = Math.max(width, plan ? edge : lvl.flats.length * CELL_W);
     });
-    towers.push({ name: g.name, x: cursor, width, height, depth: TOWER_DEPTH, flats: placed });
+    const height = levels.length * CELL_H;
+    towers.push({ name: g.name, x: cursor, width, height, depth: TOWER_DEPTH, flats: placed, fronts, plainRows });
     cursor += width + TOWER_GAP;
   }
   const width = towers.length ? cursor - TOWER_GAP : 0;
@@ -84,3 +113,6 @@ export function insightOf(layout: TwinLayout, tower: string | null, dir: { flat:
   if (tones) { dues = { paid: 0, due: 0, overdue: 0, none: 0 }; for (const f of flats) dues[tones.get(f.id) ?? 'none']++; }
   return { title: tower ?? 'Whole society', towers: ts.length, flats: flats.length, floors, residents, dues };
 }
+
+/** Whether a flat can be tapped by a ray going in this z direction. In a tower with a saved plan only the side facing the viewer counts. */
+export const seenFrom = (f: Pick<TwinFlat, 'z'>, dirZ: number, planned: boolean): boolean => !planned || f.z * dirZ < 0;

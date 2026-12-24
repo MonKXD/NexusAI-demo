@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../i18n/I18nProvider';
 import type { Current } from '../../sensors/types';
-import { TYPE_LABEL, pinViews, planOf, type LayoutType } from '../../twin/interior';
+import { TYPE_LABEL, pinViews, planOf, type FlatPlan, type LayoutType } from '../../twin/interior';
 import type { InteriorScene } from '../../twin/interiorScene';
 
 const STICK = 46;
 
 /** Inside one flat: walk about, jump to a room, see the society board's readings pinned where a sensor would sit. */
-export function InteriorView({ flatLabel, type, current, startRoom, onExit }: { flatLabel: string; type: LayoutType; current: Current; startRoom?: string; onExit: () => void }) {
+export function InteriorView({ flatLabel, type, real, current, startRoom, light = false, onExit }: { flatLabel: string; type: LayoutType; real?: FlatPlan | null; current: Current; startRoom?: string; light?: boolean; onExit: () => void }) {
   const tr = useT();
-  const plan = useMemo(() => planOf(type), [type]);
+  const plan = useMemo(() => real ?? planOf(type), [type, real]);
   const pins = useMemo(() => pinViews(plan, current), [plan, current]);
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<InteriorScene | null>(null);
@@ -25,7 +25,7 @@ export function InteriorView({ flatLabel, type, current, startRoom, onExit }: { 
     void import('../../twin/interiorScene').then(({ InteriorScene }) => {
       if (dead || !host.current) return;
       try {
-        made = new InteriorScene(host.current, plan, { reduced: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, onRoom: setRoom });
+        made = new InteriorScene(host.current, plan, { light, reduced: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, onRoom: setRoom });
         scene.current = made;
         made.setPins(pinViews(plan, current));
         if (startedRef.current) made.goTo(startedRef.current);
@@ -35,7 +35,7 @@ export function InteriorView({ flatLabel, type, current, startRoom, onExit }: { 
     }).catch(() => setFailed(true));
     return () => { dead = true; made?.dispose(); scene.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan]);
+  }, [plan, light]);
   useEffect(() => { scene.current?.setPins(pins); }, [pins]);
   useEffect(() => { exitBtn.current?.focus(); }, []);
 
@@ -55,7 +55,7 @@ export function InteriorView({ flatLabel, type, current, startRoom, onExit }: { 
         <button ref={exitBtn} type="button" className="btn" onClick={onExit}>{tr('Exit flat')}</button>
         <div>
           <h2>{tr('Inside {flat}', { flat: flatLabel })}</h2>
-          <p className="small">{tr('A typical {type} layout, not this flat\'s real plan.', { type: TYPE_LABEL[type] })}</p>
+          <p className="small">{plan.real ? tr('From the floor plan saved by the admin. It may differ from the real flat.') : tr('A typical {type} layout, not this flat\'s real plan.', { type: TYPE_LABEL[type] })} {tr('Furniture, colours and finishes are only an illustration.')}</p>
         </div>
       </div>
       {failed && <p role="alert" className="interior-note">{tr('This device cannot draw 3D (WebGL is off). You can still pick a flat from the list below.')}</p>}

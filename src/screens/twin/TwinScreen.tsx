@@ -5,6 +5,8 @@ import { ALERT_LABEL, alertTarget, parseAlert, type AlertTarget } from '../../tw
 import { DEFAULT_TYPE, LAYOUT_TYPES, TYPE_LABEL, canEnter, parseType, roomForAlert, type LayoutType } from '../../twin/interior';
 import { resetFlatType, setFlatType, watchFlatTypes } from '../../flatlayouts/service';
 import { InteriorView } from './InteriorView';
+import { watchPlans, type PlanRecord } from '../../plans/service';
+import { planForFlat } from '../../plans/types';
 import { PhotoMode } from './PhotoMode';
 import { watchAmenities, watchCounts } from '../../amenities/service';
 import { localDate, type Amenity } from '../../amenities/types';
@@ -42,6 +44,7 @@ function Inner({ me }: { me: Profile }) {
   const [dir, setDir] = useState<DirEntry[]>([]);
   const [dirReady, setDirReady] = useState(false);
   const [flatTypes, setFlatTypes] = useState<Map<string, LayoutType>>(new Map());
+  const [plans, setPlans] = useState<PlanRecord[]>([]);
   const [inside, setInside] = useState<{ flatId: string; room?: string } | null>(null);
   const [typeErr, setTypeErr] = useState('');
   const [bills, setBills] = useState<Invoice[]>([]);
@@ -79,14 +82,19 @@ function Inner({ me }: { me: Profile }) {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []); // keeps "open now" and gate waits current
   const today = localDate(new Date(now));
   useEffect(() => watchFlatTypes(me, setFlatTypes, () => setFlatTypes(new Map())), [me.uid]);
+  useEffect(() => watchPlans(me, setPlans, () => setPlans([])), [me.uid]);
   useEffect(() => watchAmenities(me, setAmenities, () => setAmenities([])), [me.uid]);
   useEffect(() => watchParking(me, setParking, () => setParking([])), [me.uid]);
   useEffect(() => watchGates(me, setGates, () => setGates([])), [me.uid]); // only the admin, facility manager and guard may read gates: others get none
   useEffect(() => watchCounts(me, today, setCounts, () => setCounts(null)), [me.uid, today]);
   useEffect(() => (books ? watchInvoices(me, setBills, () => setBills([])) : undefined), [me.uid, books]);
 
-  const layout = useMemo(() => layoutTwin(blocks ?? [], flats ?? []), [blocks, flats]);
+  const layout = useMemo(() => layoutTwin(blocks ?? [], flats ?? [], plans), [blocks, flats, plans]);
+  /** The saved floor plan's version of one flat (the k-th flat of its floor takes the k-th flat of the plan), or null for the typical layout. */
+  const realPlanOf = (flatId: string) => { const f = byId.get(flatId); return f ? planForFlat(plans, f.block, f.floor, f.id, layout.flats.filter((x) => x.block === f.block && x.floor === f.floor)) : null; };
   const byId = useMemo(() => new Map(layout.flats.map((f) => [f.id, f])), [layout]);
+  // Kept stable: the walk-through is rebuilt whenever this changes.
+  const insideReal = useMemo(() => (inside ? realPlanOf(inside.flatId) : null), [inside?.flatId, byId, plans]); // eslint-disable-line react-hooks/exhaustive-deps
   const mineId = useMemo(() => layout.flats.find((f) => me.flat && sameFlat(f.number, me.flat))?.id ?? null, [layout, me.flat]);
   const dueDay = todayStr();
   const tones = useMemo(() => {
@@ -204,7 +212,7 @@ function Inner({ me }: { me: Profile }) {
       <div className="twin-view">
         <div ref={host} className="twin-canvas" role="group" aria-label={tr('3D view of the towers')} />
         {inside && byId.get(inside.flatId) && canEnter(me.role, inside.flatId === mineId) && (
-          <InteriorView key={inside.flatId} flatLabel={byId.get(inside.flatId)!.number} type={flatTypes.get(inside.flatId) ?? DEFAULT_TYPE} current={c} startRoom={inside.room} onExit={() => setInside(null)} />
+          <InteriorView key={inside.flatId} flatLabel={byId.get(inside.flatId)!.number} type={flatTypes.get(inside.flatId) ?? DEFAULT_TYPE} real={insideReal} current={c} startRoom={inside.room} light={light} onExit={() => setInside(null)} />
         )}
         <h1 className="twin-title">{tr('3D view')}</h1>
         {moving && <p className="twin-demo" role="note">{tr('Moving cars, people, birds and water are demo decoration. They show nothing real.')}</p>}
@@ -268,7 +276,7 @@ function Inner({ me }: { me: Profile }) {
             <p><strong>{tr('Residents:')}</strong> {card.residents.length ? card.residents.join(', ') : tr('No resident listed yet')}</p>
             {tone && <p><strong>{tr('Maintenance:')}</strong> <span className={`chip ${toneChip(tone)}`}>{TONE_LABEL[tone]}</span></p>}
             {canEnter(me.role, shown.id === mineId) && <button type="button" className="btn" onClick={() => setInside({ flatId: shown.id })}>{tr('Enter flat')}</button>}
-            {isAdmin && (
+            {isAdmin && !realPlanOf(shown.id) && (
               <label className="field"><span>{tr('Typical layout for this flat')}</span>
                 <select value={flatTypes.get(shown.id) ?? ''} onChange={(e) => { setTypeErr(''); const v = e.target.value; const run = v ? setFlatType(me, shown.id, parseType(v)) : resetFlatType(me, shown.id); run.catch(() => setTypeErr(tr('The flat layout could not be saved'))); }}>
                   <option value="">{tr('Default')} ({TYPE_LABEL[DEFAULT_TYPE]})</option>
@@ -276,6 +284,7 @@ function Inner({ me }: { me: Profile }) {
                 </select>
               </label>
             )}
+            {realPlanOf(shown.id) && <p className="small muted">{tr('This flat uses the floor plan saved by the admin.')}</p>}
             {typeErr && <p role="alert" className="form-error">{typeErr}</p>}
             {selected && <button type="button" className="btn ghost" onClick={() => setSelected(null)}>{tr('Close card')}</button>}
           </section>

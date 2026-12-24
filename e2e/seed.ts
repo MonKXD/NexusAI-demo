@@ -127,3 +127,8 @@ export async function deviceUid(): Promise<string> {
   });
   return (await res.json()).localId as string;
 }
+
+/** Deletes one document (tests clean up what they add, so other tests never see it). Ignores "not found". */
+export async function deleteDocAt(path: string) {
+  await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/${path}`, { method: 'DELETE', headers: { authorization: 'Bearer owner' } });
+}

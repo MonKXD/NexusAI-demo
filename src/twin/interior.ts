@@ -15,7 +15,7 @@ export interface Room { id: string; name: string; x: number; z: number; w: numbe
 export interface Gap { x1: number; z1: number; x2: number; z2: number }
 export type PinKind = 'fire' | 'water' | 'clarity' | 'power';
 export interface PinSpot { kind: PinKind; room: string; x: number; y: number; z: number }
-export interface FlatPlan { type: LayoutType; width: number; depth: number; rooms: Room[]; doors: Gap[]; windows: Gap[]; entry: Gap; pins: PinSpot[] }
+export interface FlatPlan { type: LayoutType; width: number; depth: number; rooms: Room[]; doors: Gap[]; windows: Gap[]; entry: Gap; pins: PinSpot[]; /** true when it comes from a floor plan the admin saved (Phase 40) */ real?: boolean }
 
 const R = (id: string, name: string, x: number, z: number, w: number, d: number): Room => ({ id, name, x, z, w, d });
 const H = (z: number, x1: number, x2: number): Gap => ({ x1, z1: z, x2, z2: z });  // across
@@ -100,17 +100,22 @@ const distToSeg = (px: number, pz: number, w: Wall) => {
   return Math.hypot(px - (w.x1 + k * dx), pz - (w.z1 + k * dz));
 };
 
-/** Can a person stand here? Inside the flat and clear of every wall. */
-export function standable(p: FlatPlan, walls: Wall[], x: number, z: number): boolean {
+/** Something a person cannot walk through (furniture), as a rectangle on the floor. */
+export interface Solid { x1: number; z1: number; x2: number; z2: number }
+export const clearOf = (solids: Solid[], x: number, z: number, gap = BODY) => solids.every((s) => Math.hypot(Math.max(s.x1 - x, 0, x - s.x2), Math.max(s.z1 - z, 0, z - s.z2)) >= gap);
+
+/** Can a person stand here? In a room of the flat, clear of every wall and of the furniture. */
+export function standable(p: FlatPlan, walls: Wall[], x: number, z: number, solids: Solid[] = []): boolean {
   if (x < BODY || z < BODY || x > p.width - BODY || z > p.depth - BODY) return false;
-  return walls.every((w) => distToSeg(x, z, w) >= BODY + WALL_T / 2);
+  if (!p.rooms.some((r) => x >= r.x - 1e-6 && x <= r.x + r.w + 1e-6 && z >= r.z - 1e-6 && z <= r.z + r.d + 1e-6)) return false;
+  return clearOf(solids, x, z) && walls.every((w) => distToSeg(x, z, w) >= BODY + WALL_T / 2);
 }
 
 /** Walks from one spot towards another: the whole step if free, otherwise sliding along the wall, otherwise not at all. */
-export function stepTo(p: FlatPlan, walls: Wall[], from: { x: number; z: number }, to: { x: number; z: number }): { x: number; z: number } {
-  if (standable(p, walls, to.x, to.z)) return to;
-  if (standable(p, walls, to.x, from.z)) return { x: to.x, z: from.z };
-  if (standable(p, walls, from.x, to.z)) return { x: from.x, z: to.z };
+export function stepTo(p: FlatPlan, walls: Wall[], from: { x: number; z: number }, to: { x: number; z: number }, solids: Solid[] = []): { x: number; z: number } {
+  if (standable(p, walls, to.x, to.z, solids)) return to;
+  if (standable(p, walls, to.x, from.z, solids)) return { x: to.x, z: from.z };
+  if (standable(p, walls, from.x, to.z, solids)) return { x: from.x, z: to.z };
   return from;
 }
 
@@ -118,19 +123,53 @@ export function roomAt(p: FlatPlan, x: number, z: number): Room | null {
   return p.rooms.find((r) => x >= r.x && x < r.x + r.w && z >= r.z && z < r.z + r.d) ?? null;
 }
 
+export interface Spot { x: number; z: number; yaw: number; pitch: number }
+
+/** Just inside the front door, looking into the flat, whichever wall the door is on. */
+export function entrySpot(p: FlatPlan): Spot {
+  const e = p.entry, cx = (e.x1 + e.x2) / 2, cz = (e.z1 + e.z2) / 2, across = Math.abs(e.z1 - e.z2) < 1e-6;
+  const inside = (dx: number, dz: number) => roomAt(p, cx + dx * 0.4, cz + dz * 0.4) !== null;
+  const [dx, dz] = across ? (inside(0, 1) ? [0, 1] : [0, -1]) : inside(1, 0) ? [1, 0] : [-1, 0];
+  const x = cx + dx * 0.9, z = cz + dz * 0.9, r = roomAt(p, x, z);
+  // look across the room the door opens into, not at the wall beside it
+  return { x, z, yaw: r && Math.hypot(r.x + r.w / 2 - x, r.z + r.d / 2 - z) > 0.4 ? Math.atan2(r.x + r.w / 2 - x, r.z + r.d / 2 - z) : Math.atan2(dx, dz), pitch: -0.08 };
+}
+
 /**
- * Where a person starts when they jump to a room: just inside the front door for the living room; for a room with a sensor, near
- * its far wall looking at the sensor; otherwise the middle of the room.
+ * Where a person starts when they jump to a room: inside the front door for the room it opens into; otherwise just inside the room's
+ * own door, looking across the room. In a room with a sensor they face the sensor, from far enough back to see it without looking up.
  */
-export function roomSpot(p: FlatPlan, id: string): { x: number; z: number; yaw: number; pitch: number } {
+export function roomSpot(p: FlatPlan, id: string): Spot {
   const r = p.rooms.find((x) => x.id === id) ?? p.rooms[0];
-  if (r.id === 'living') return { x: p.entry.x1 + 0.9, z: (p.entry.z1 + p.entry.z2) / 2, yaw: Math.PI / 2, pitch: 0 }; // facing into the flat (towards +x)
+  if (r.id === 'living') { const s = entrySpot(p); if (roomAt(p, s.x, s.z)?.id === 'living') return s; }
+  const cx = r.x + r.w / 2, cz = r.z + r.d / 2, near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  const inset = (size: number) => Math.min(0.7, size / 2);
+  const places: { x: number; z: number }[] = [];
+  for (const g of p.doors) {
+    const x = (g.x1 + g.x2) / 2, z = (g.z1 + g.z2) / 2;
+    if (near(g.z1, g.z2) && x > r.x && x < r.x + r.w) { if (near(z, r.z)) places.push({ x, z: z + inset(r.d) }); else if (near(z, r.z + r.d)) places.push({ x, z: z - inset(r.d) }); }
+    if (near(g.x1, g.x2) && z > r.z && z < r.z + r.d) { if (near(x, r.x)) places.push({ x: x + inset(r.w), z }); else if (near(x, r.x + r.w)) places.push({ x: x - inset(r.w), z }); }
+  }
   const pin = p.pins.find((q) => q.room === r.id);
   if (pin) {
-    const x = r.x + r.w / 2, z = r.z + r.d - 0.7, dx = pin.x - x, dz = pin.z - z, dist = Math.hypot(dx, dz) || 1;
-    return { x, z, yaw: Math.atan2(dx, dz), pitch: Math.max(0, Math.min(0.9, Math.atan2(pin.y - 1.6, dist))) };
+    const far = (s: { x: number; z: number }) => Math.hypot(pin.x - s.x, pin.z - s.z);
+    const all = [...places, { x: cx, z: r.z + r.d - inset(r.d) }, { x: r.x + r.w - inset(r.w), z: cz }, { x: r.x + inset(r.w), z: cz }, { x: cx, z: r.z + inset(r.d) }];
+    const s = all.find((q) => far(q) >= 1.4) ?? all.sort((a, b) => far(b) - far(a))[0];
+    return { ...s, yaw: Math.atan2(pin.x - s.x, pin.z - s.z), pitch: Math.max(-0.12, Math.min(0.5, Math.atan2((pin.kind === 'fire' ? WALL_H - 0.1 : pin.y) - 1.6, far(s) || 1) - 0.42)) };
   }
-  return { x: r.x + r.w / 2, z: r.z + r.d / 2, yaw: 0, pitch: 0 };
+  const s = places[0] ?? { x: cx, z: cz };
+  return { ...s, yaw: places.length ? Math.atan2(cx - s.x, cz - s.z) : 0, pitch: -0.1 };
+}
+
+/** The spot itself if a person can stand there, otherwise the nearest place in the same room where they can. */
+export function freeSpot(p: FlatPlan, walls: Wall[], solids: Solid[], s: Spot): Spot {
+  if (standable(p, walls, s.x, s.z, solids)) return s;
+  const room = roomAt(p, s.x, s.z)?.id;
+  for (let ring = 1; ring <= 40; ring++) for (let k = 0; k < 16; k++) {
+    const a = (k * Math.PI) / 8, x = s.x + Math.cos(a) * ring * 0.1, z = s.z + Math.sin(a) * ring * 0.1;
+    if ((!room || roomAt(p, x, z)?.id === room) && standable(p, walls, x, z, solids)) return { ...s, x, z };
+  }
+  return s;
 }
 
 // ---- who, which room -------------------------------------------------------------------------------------------------------

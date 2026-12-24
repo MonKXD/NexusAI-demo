@@ -1,6 +1,7 @@
 // The Nexus AI push sender, a tiny Cloudflare Worker (free plan). It holds ONE secret: the VAPID private key.
 // It never trusts the app: it reads the notification the caller just wrote, using the CALLER'S OWN sign-in token,
 // so Firestore's own rules decide what the caller may see. It never writes anything.
+import { handlePlan } from './plan';
 import { sendWebPush, type Sender, type VapidConfig } from './webpush';
 
 export interface Env {
@@ -10,6 +11,9 @@ export interface Env {
   VAPID_SUBJECT?: string;
   ALLOWED_ORIGINS?: string; // comma separated; empty means any (a sign-in token is still required)
   FIRESTORE_BASE?: string; // tests only
+  GEMINI_API_KEY?: string; // secret, optional: `wrangler secret put GEMINI_API_KEY` turns on floor-plan reading (docs/PLANS.md)
+  GEMINI_MODEL?: string;
+  GEMINI_BASE?: string; // tests only
 }
 
 /** The free Cloudflare plan allows 50 outgoing calls per request. Each device is one call, so work comes in pieces. */
@@ -38,10 +42,12 @@ export function uidOf(token: string): string | null {
 export async function handle(req: Request, env: Env, fetcher: typeof fetch = fetch, send?: Sender): Promise<Response> {
   const h = CORS(req.headers.get('Origin'), env);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
-  if (req.method !== 'POST' || new URL(req.url).pathname !== '/send') return json(404, { error: 'not found' }, h);
+  const path = new URL(req.url).pathname;
+  if (req.method !== 'POST' || (path !== '/send' && path !== '/plan')) return json(404, { error: 'not found' }, h);
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   const uid = token ? uidOf(token) : null;
   if (!uid) return json(401, { error: 'sign in first' }, h);
+  if (path === '/plan') return handlePlan(req, env, fetcher, token, uid, (status, body) => json(status, body, h));
   let b: { societyId?: unknown; notificationId?: unknown; from?: unknown };
   try { b = await req.json(); } catch { return json(400, { error: 'bad request' }, h); }
   const sid = String(b.societyId ?? ''), nid = String(b.notificationId ?? '');

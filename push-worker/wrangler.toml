@@ -10,3 +10,5 @@ VAPID_SUBJECT = "mailto:PASTE-YOUR-EMAIL"
 # Optional: only these web addresses may call the sender, for example "https://yourapp.web.app". Empty = any (a sign-in is still required).
 ALLOWED_ORIGINS = ""
 # The private key is NOT here. Add it with:  npx wrangler secret put VAPID_PRIVATE
+# Floor-plan reading (docs/PLANS.md) also needs a free Gemini key, kept as a secret, never in this file:
+#   npx wrangler secret put GEMINI_API_KEY --config push-worker/wrangler.toml

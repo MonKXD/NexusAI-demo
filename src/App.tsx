@@ -33,6 +33,7 @@ import { HelpersScreen } from './screens/helpers/HelpersScreen';
 import { ParcelsScreen } from './screens/parcels/ParcelsScreen';
 import { LostFoundScreen } from './screens/lostfound/LostFoundScreen';
 import { ShowcaseScreen } from './screens/showcase/ShowcaseScreen';
+const PlansScreen = lazy(() => import('./screens/plans/PlansScreen'));
 import { VehiclesScreen } from './screens/vehicles/VehiclesScreen';
 import { ContactsScreen } from './screens/contacts/ContactsScreen';
 import { ExportScreen } from './screens/export/ExportScreen';
@@ -96,6 +97,7 @@ export function App() {
         {browse && (role.id === 'resident' || role.id === 'guard' || role.id === 'admin') && <Route path="/helpers" element={<HelpersScreen />} />}
         {browse && (role.id === 'resident' || role.id === 'guard' || role.id === 'admin' || role.id === 'facility') && <Route path="/parcels" element={<ParcelsScreen />} />}
         {browse && <Route path="/showcase" element={<ShowcaseScreen />} />}
+        {browse && role.id === 'admin' && <Route path="/floor-plans" element={<Suspense fallback={<p className="muted">{tr('Loading…')}</p>}><PlansScreen /></Suspense>} />}
         {browse && (role.id === 'resident' || role.id === 'guard' || role.id === 'admin' || role.id === 'facility') && <Route path="/lost-found" element={<LostFoundScreen />} />}
         {browse && (role.id === 'resident' || role.id === 'guard' || role.id === 'admin') && <Route path="/vehicles" element={<VehiclesScreen />} />}
         {live && role.id !== 'super' && <Route path="/contacts" element={<ContactsScreen />} />}

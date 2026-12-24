@@ -578,6 +578,39 @@ service cloud.firestore {
       allow delete: if isSocietyAdminOf(sid);
     }
 
+    // Phase 40: floor plans. One plan covers a block and a range of floors. The picture is a small JPEG; the layout is JSON text the app checks again before use.
+    // Anyone who can browse reads plans (the 3D view uses them). Only the admin writes. Every save is also kept as an unchangeable version, readable by the admin only.
+    function planPicOk(v) { return v is string && (v == '' || (v.size() <= 120000 && v.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'))); }
+    match /societies/{sid}/floorPlans/{pid} {
+      allow get, list: if canBrowse(sid);
+      allow create: if canManage(sid) && pid.size() <= 40 && planOk(sid) && request.resource.data.version == 1;
+      allow update: if canManage(sid) && planOk(sid) && request.resource.data.version == resource.data.version + 1;
+      allow delete: if canManage(sid);
+      function planOk(sid) {
+        return request.resource.data.keys().hasOnly(['block', 'floorFrom', 'floorTo', 'image', 'layout', 'version', 'updatedAt', 'updatedBy', 'updatedByName'])
+          && request.resource.data.keys().hasAll(['block', 'floorFrom', 'floorTo', 'image', 'layout', 'version', 'updatedAt', 'updatedBy', 'updatedByName'])
+          && shortText(request.resource.data.block, 80)
+          && request.resource.data.floorFrom is int && request.resource.data.floorTo is int
+          && request.resource.data.floorFrom >= -5 && request.resource.data.floorTo <= 200 && request.resource.data.floorTo >= request.resource.data.floorFrom
+          && request.resource.data.floorTo - request.resource.data.floorFrom < 120
+          && planPicOk(request.resource.data.image)
+          && shortText(request.resource.data.layout, 60000)
+          && request.resource.data.version is int && request.resource.data.version >= 1
+          && request.resource.data.updatedAt == request.time && request.resource.data.updatedBy == request.auth.uid && request.resource.data.updatedByName == me().name;
+      }
+      match /versions/{vid} {
+        allow get, list: if canManage(sid);
+        allow create: if canManage(sid) && vid.size() <= 12
+          && request.resource.data.keys().hasOnly(['version', 'layout', 'savedAt', 'savedBy', 'savedByName'])
+          && request.resource.data.keys().hasAll(['version', 'layout', 'savedAt', 'savedBy', 'savedByName'])
+          && request.resource.data.version is int && request.resource.data.version >= 1
+          && shortText(request.resource.data.layout, 60000)
+          && request.resource.data.savedAt == request.time && request.resource.data.savedBy == request.auth.uid && request.resource.data.savedByName == me().name;
+        allow update: if false;
+        allow delete: if canManage(sid);
+      }
+    }
+
     // Phase 41: the Showcase. Pictures (small JPEGs) and an optional https video link, added by the admin and seen by everyone who can browse.
     function showcasePicOk(v) { return v is string && v.size() <= 120000 && v.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'); }
     match /societies/{sid}/showcase/{xid} {
