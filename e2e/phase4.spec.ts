@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signInOk } from './helpers';
+import { minimiseFire, signInOk } from './helpers';
 
 const unique = (tag: string, project: string) => `${tag} ${project} ${Date.now()}`;
 
@@ -8,6 +8,7 @@ test('a complaint filed offline shows Pending, then syncs when the connection re
   const ctx = await browser.newContext({ viewport: info.project.use.viewport });
   const page = await ctx.newPage();
   await signInOk(page, 'resident');
+  await minimiseFire(page);
   await page.getByRole('link', { name: 'Complaints' }).click();
   await expect(page.getByRole('heading', { name: 'Complaints', exact: true })).toBeVisible();
 
@@ -20,7 +21,7 @@ test('a complaint filed offline shows Pending, then syncs when the connection re
   // Not stuck on "Sending…": it is saved on the device and marked Pending.
   await expect(page.getByRole('heading', { level: 1 })).toContainText(title);
   await expect(page.getByText('Pending', { exact: true })).toBeVisible();
-  await expect(page.getByText(/saved on this device/i)).toBeVisible();
+  await expect(page.getByText(/^Saved on this device\. It will be sent/)).toBeVisible();
   await expect(page.getByTestId('offline-banner')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('button', { name: 'Withdraw complaint' })).toBeDisabled();
 
@@ -35,6 +36,7 @@ test('a complaint filed offline shows Pending, then syncs when the connection re
 
   const admin = await (await browser.newContext({ viewport: info.project.use.viewport })).newPage();
   await signInOk(admin, 'admin1');
+  await minimiseFire(admin);
   await expect(admin.getByRole('link', { name: new RegExp(title) })).toBeVisible();
   await admin.getByRole('link', { name: /Alerts/ }).click();
   await expect(admin.getByRole('link', { name: new RegExp(`New complaint: ${title}`) })).toBeVisible();
@@ -44,6 +46,7 @@ test('status changes are held back while offline and work again when online', as
   const title = unique('Offline status', info.project.name);
   const res = await (await browser.newContext({ viewport: info.project.use.viewport })).newPage();
   await signInOk(res, 'resident');
+  await minimiseFire(res);
   await res.goto('/complaints/new');
   await res.getByLabel('Category').selectOption({ label: 'Lift' });
   await res.getByLabel('Title').fill(title);
@@ -53,6 +56,7 @@ test('status changes are held back while offline and work again when online', as
   const actx = await browser.newContext({ viewport: info.project.use.viewport });
   const admin = await actx.newPage();
   await signInOk(admin, 'admin1');
+  await minimiseFire(admin);
   await admin.getByRole('link', { name: new RegExp(title) }).click();
   await expect(admin.getByLabel('Status')).toBeEnabled();
 
@@ -72,6 +76,7 @@ test('data already opened is still there after a reload with the server unreacha
   const ctx = await browser.newContext({ viewport: info.project.use.viewport });
   const page = await ctx.newPage();
   await signInOk(page, 'resident');
+  await minimiseFire(page);
   await page.goto('/complaints/new');
   await page.getByLabel('Category').selectOption({ label: 'Cleaning' });
   await page.getByLabel('Title').fill(title);

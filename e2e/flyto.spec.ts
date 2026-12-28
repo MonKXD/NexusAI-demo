@@ -1,9 +1,10 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { signInOk } from './helpers';
+import { minimiseFire, signInOk, sosSent } from './helpers';
 
 async function as(browser: Browser, key: string): Promise<Page> {
   const p = await (await browser.newContext()).newPage();
   await signInOk(p, key);
+  await minimiseFire(p);
   return p;
 }
 type Tw = { pulsing: boolean; lookingAt: { x: number; y: number; z: number } };
@@ -20,11 +21,34 @@ test.describe('Show in 3D (Phase 38)', () => {
     await expect.poll(async () => (await twin(p))?.pulsing, { timeout: 15_000 }).toBe(true);
     await expect(p.getByRole('region', { name: /Card for Water tank/ })).toBeVisible();
     const at = (await twin(p))!.at;
+    // the society is drawn again when its data changes: the view stays on the tank
+    await p.evaluate(() => { const t = (window as unknown as { __twin: { redraw(): void } }).__twin; t.redraw(); });
+    expect((await twin(p))!.at).toEqual(at);
     await card.getByRole('button', { name: 'Close alert' }).click();
     await expect(card).toHaveCount(0);
     await expect.poll(async () => (await twin(p))?.pulsing).toBe(false);
-    expect((await twin(p))!.at).not.toEqual(at);
+    await expect.poll(async () => (await twin(p))!.at).not.toEqual(at); // the view moves just after the ring goes
     expect(new URL(p.url()).search).toBe('');
+  });
+
+  test('new society data does not throw the view back: it stays with the flat, and with a view of your own', async ({ browser }) => {
+    test.setTimeout(80_000);
+    const p = await as(browser, 'admin1');
+    await p.emulateMedia({ reducedMotion: 'reduce' });
+    await p.goto('/twin');
+    await expect(p.locator('.twin-canvas[data-ready="true"]')).toBeAttached({ timeout: 20_000 });
+    await expect(p.getByRole('option', { name: 'A-101 (floor 1)' })).toBeAttached({ timeout: 20_000 });
+    const r = await p.evaluate(() => { // in one go, so that data from another test cannot come in between
+      type T = { redraw(by?: number): void; focusOn(id: string, jump: boolean): boolean; showAll(jump: boolean): void; lookingAt: { x: number }; getView(): { pos: number[]; target: number[] }; setView(v: unknown, jump: boolean): void; restView: { target: number[] }; laid: { flats: { id: string; x: number }[] } };
+      const t = (window as unknown as { __twin: T }).__twin, f = t.laid.flats[0], out = {} as Record<string, number>;
+      t.focusOn(f.id, true); out.flat = t.lookingAt.x - f.x; t.redraw(3); out.flatAfter = t.lookingAt.x - (f.x + 3);
+      t.redraw(-3);
+      const v = t.getView(); t.setView({ pos: [v.pos[0] + 2, v.pos[1] + 1, v.pos[2] + 2], target: v.target }, true);
+      const own = t.getView(); t.redraw(); out.own = Math.hypot(...t.getView().pos.map((q, i) => q - own.pos[i]));
+      t.showAll(true); t.redraw(3); out.home = t.lookingAt.x - t.restView.target[0];
+      return out;
+    });
+    for (const [k, v] of Object.entries(r)) expect(Math.abs(v), k).toBeLessThan(0.01);
   });
 
   test('a leak alert has no place: the whole society with a note, no ring; an unknown type is ignored', async ({ browser }) => {
@@ -44,14 +68,15 @@ test.describe('Show in 3D (Phase 38)', () => {
     const sp = await (await browser.newContext()).newPage();
     await sp.addInitScript(() => localStorage.setItem('nexus.sos.test', '1'));
     await signInOk(sp, sender.key);
+    await minimiseFire(sp);
     await sp.goto('/sos');
     const b = sp.getByRole('button', { name: 'Hold to send SOS' });
-    const box = (await b.boundingBox())!;
-    await sp.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await sp.mouse.down();
-    await expect(sp.getByText(/Sending SOS in \d+ seconds/)).toBeVisible({ timeout: 3000 });
+    await expect(async () => { // a fire warning that appears during the press ends it: press again
+      await sp.mouse.up(); await b.hover(); await sp.mouse.down();
+      await expect(sp.getByText(/Sending SOS in \d+ seconds/)).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 20_000 });
     await sp.mouse.up();
-    await expect(sp.getByText(/SOS sent to your society/)).toBeVisible({ timeout: 8000 });
+    await sosSent(sp);
 
     const g = await as(browser, 'guard');
     await g.goto('/alerts');

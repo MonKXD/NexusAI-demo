@@ -13,6 +13,11 @@ export async function signInOk(page: Page, key: string) {
   await expect(page.getByRole('navigation')).toBeVisible();
 }
 
+/** Another test may set off the shared society's fire alarm: put its full-screen warning aside when it is in the way, as a person would. */
+export async function minimiseFire(page: Page) {
+  await page.addLocatorHandler(page.getByRole('button', { name: 'Minimise' }), async (b) => { await b.click(); });
+}
+
 let n = 0;
 /** A fresh email per test run so the phone and laptop projects never collide. */
 export const freshEmail = (tag: string, project: string) => `${tag}-${project}-${Date.now()}-${n++}@e2e.test`;

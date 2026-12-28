@@ -4,6 +4,7 @@ import { CanvasTexture, Color, DoubleSide, MeshStandardMaterial, RepeatWrapping,
 // A texture stands for a real size in metres (`metres`), so planks and tiles are the right size whatever they cover.
 
 export interface Finish { mat: MeshStandardMaterial; metres: number }
+export type FinishName = 'oak' | 'marble' | 'slate' | 'deck' | 'white' | 'cream' | 'sage' | 'blue' | 'clay' | 'ceiling' | 'wallTile' | 'splash' | 'trim' | 'door' | 'walnut' | 'birch' | 'sofa' | 'cushion' | 'linen' | 'duvet' | 'curtain' | 'rug' | 'stone' | 'cupboard' | 'steel' | 'black' | 'screen' | 'ceramic' | 'leaf' | 'pot' | 'soil' | 'mirror' | 'shade' | 'lamp' | 'books' | 'books2' | 'books3' | 'glass' | 'rim' | 'blob';
 
 const SIZE = 512;
 function rng(seed: number) { let x = seed; return () => { x = (x * 1664525 + 1013904223) % 4294967296; return x / 4294967296; }; }
@@ -90,25 +91,28 @@ const view = () => canvas((g, n) => {
 /** Every finish used inside a flat. Made once per visit and thrown away when you leave. */
 export function makeFinishes() {
   const owned: (Material | Texture)[] = [];
-  const mk = (map: Texture | null, metres: number, o: ConstructorParameters<typeof MeshStandardMaterial>[0] = {}): Finish => { const mat = new MeshStandardMaterial({ map, roughness: 0.8, ...o }); owned.push(mat); if (map) owned.push(map); return { mat, metres }; };
+  const mk = (map: Texture | null, metres: number, o: ConstructorParameters<typeof MeshStandardMaterial>[0] = {}): Finish => { const mat = new MeshStandardMaterial({ map, roughness: 0.8, ...o }); owned.push(mat); if (map && !owned.includes(map)) owned.push(map); return { mat, metres }; };
   const plain = (color: number, roughness = 0.6, metalness = 0, more: ConstructorParameters<typeof MeshStandardMaterial>[0] = {}) => mk(null, 1, { color, roughness, metalness, ...more });
-  const paint = (hex: number, seed: number) => mk(speckle(hex, 0.014, 5000, seed), 1.2, { roughness: 0.95 });
-  const f = {
+  // every wall shares one faint grain, coloured by its paint
+  let grain: Texture | null = null;
+  const paint = (hex: number) => mk((grain ??= speckle(0xffffff, 0.028, 2500, 1)), 1.2, { color: hex, roughness: 0.95 });
+  const how: Record<FinishName, () => Finish> = {
     // floors
-    oak: mk(wood(0xb98b5e, 8, 3), 1.3, { roughness: 0.42 }), marble: mk(tiles(0xe9e3d8, 2, 'rgba(150,140,125,0.55)', 5, true), 1.6, { roughness: 0.22 }),
-    slate: mk(tiles(0x9aa1a3, 4, 'rgba(70,75,78,0.7)', 7), 1.2, { roughness: 0.5 }), deck: mk(wood(0x8d6b4d, 10, 13), 1.2, { roughness: 0.75 }),
+    oak: () => mk(wood(0xb98b5e, 8, 3), 1.3, { roughness: 0.42 }), marble: () => mk(tiles(0xe9e3d8, 2, 'rgba(150,140,125,0.55)', 5, true), 1.6, { roughness: 0.22 }),
+    slate: () => mk(tiles(0x9aa1a3, 4, 'rgba(70,75,78,0.7)', 7), 1.2, { roughness: 0.5 }), deck: () => mk(wood(0x8d6b4d, 10, 13), 1.2, { roughness: 0.75 }),
     // walls
-    white: paint(0xf4efe6, 1), cream: paint(0xefe5d3, 2), sage: paint(0xb9c4b0, 3), blue: paint(0xa9bfce, 4), clay: paint(0xd9bfa8, 6), ceiling: paint(0xfbf9f5, 8), wallTile: mk(tiles(0xdfe9ea, 4, 'rgba(255,255,255,0.95)', 11), 1.2, { roughness: 0.18 }), splash: mk(tiles(0xf1eee7, 8, 'rgba(180,170,155,0.7)', 15), 1.2, { roughness: 0.2 }),
+    white: () => paint(0xf4efe6), cream: () => paint(0xefe5d3), sage: () => paint(0xb9c4b0), blue: () => paint(0xa9bfce), clay: () => paint(0xd9bfa8), ceiling: () => paint(0xfbf9f5), wallTile: () => mk(tiles(0xdfe9ea, 4, 'rgba(255,255,255,0.95)', 11), 1.2, { roughness: 0.18 }), splash: () => mk(tiles(0xf1eee7, 8, 'rgba(180,170,155,0.7)', 15), 1.2, { roughness: 0.2 }),
     // joinery and furniture
-    trim: plain(0xf7f4ee, 0.5), door: mk(wood(0x8a5a35, 3, 21), 1, { roughness: 0.5 }), walnut: mk(wood(0x6b4429, 4, 23), 0.9, { roughness: 0.45 }), birch: mk(wood(0xcfae84, 4, 25), 0.9, { roughness: 0.5 }),
-    sofa: mk(weave(0x5f7480, 31), 0.35, { roughness: 0.95 }), cushion: mk(weave(0xc98f55, 32), 0.3, { roughness: 0.95 }), linen: mk(weave(0xf3efe8, 33), 0.4, { roughness: 0.95 }), duvet: mk(weave(0x7f95a3, 34), 0.45, { roughness: 0.95 }), curtain: mk(weave(0xe6dcc9, 35), 0.3, { roughness: 0.95, side: DoubleSide }),
-    rug: mk(carpet(), 0, { roughness: 1 }), stone: mk(speckle(0x34373a, 0.3, 9000, 41), 0.7, { roughness: 0.22 }), cupboard: plain(0xe8e4db, 0.45), steel: plain(0xd3d7da, 0.34, 0.75, { envMapIntensity: 2.4 }), black: plain(0x15181b, 0.25), screen: plain(0x0b0e12, 0.08, 0.3), ceramic: plain(0xfbfbf9, 0.12), leaf: plain(0x4c7f45, 0.8), pot: plain(0xb9795a, 0.85), soil: plain(0x3d2c20, 1), mirror: plain(0xe9f0f3, 0.05, 0.55, { envMapIntensity: 2.5 }), shade: plain(0xfff3dc, 0.8, 0, { emissive: 0xffdca6, emissiveIntensity: 0.7 }), lamp: plain(0xffffff, 0.6, 0, { emissive: 0xfff2dc, emissiveIntensity: 1.6 }),
-    books: plain(0x9c4a3c, 0.8), books2: plain(0x3f6475, 0.8), books3: plain(0xd2a94f, 0.8),
-    glass: plain(0xcfe6f2, 0.05, 0.1, { transparent: true, opacity: 0.16, depthWrite: false }),
-    rim: mk(rim(), 0, { transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }), blob: mk(blob(), 0, { transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 }),
+    trim: () => plain(0xf7f4ee, 0.5), door: () => mk(wood(0x8a5a35, 3, 21), 1, { roughness: 0.5 }), walnut: () => mk(wood(0x6b4429, 4, 23), 0.9, { roughness: 0.45 }), birch: () => mk(wood(0xcfae84, 4, 25), 0.9, { roughness: 0.5 }),
+    sofa: () => mk(weave(0x5f7480, 31), 0.35, { roughness: 0.95 }), cushion: () => mk(weave(0xc98f55, 32), 0.3, { roughness: 0.95 }), linen: () => mk(weave(0xf3efe8, 33), 0.4, { roughness: 0.95 }), duvet: () => mk(weave(0x7f95a3, 34), 0.45, { roughness: 0.95 }), curtain: () => mk(weave(0xe6dcc9, 35), 0.3, { roughness: 0.95, side: DoubleSide }),
+    rug: () => mk(carpet(), 0, { roughness: 1 }), stone: () => mk(speckle(0x34373a, 0.3, 9000, 41), 0.7, { roughness: 0.22 }), cupboard: () => plain(0xe8e4db, 0.45), steel: () => plain(0xd3d7da, 0.34, 0.75, { envMapIntensity: 2.4 }), black: () => plain(0x15181b, 0.25), screen: () => plain(0x0b0e12, 0.08, 0.3), ceramic: () => plain(0xfbfbf9, 0.12), leaf: () => plain(0x4c7f45, 0.8), pot: () => plain(0xb9795a, 0.85), soil: () => plain(0x3d2c20, 1), mirror: () => plain(0xe9f0f3, 0.05, 0.55, { envMapIntensity: 2.5 }), shade: () => plain(0xfff3dc, 0.8, 0, { emissive: 0xffdca6, emissiveIntensity: 0.7 }), lamp: () => plain(0xffffff, 0.6, 0, { emissive: 0xfff2dc, emissiveIntensity: 1.6 }),
+    books: () => plain(0x9c4a3c, 0.8), books2: () => plain(0x3f6475, 0.8), books3: () => plain(0xd2a94f, 0.8),
+    glass: () => plain(0xcfe6f2, 0.05, 0.1, { transparent: true, opacity: 0.16, depthWrite: false }),
+    rim: () => mk(rim(), 0, { transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }), blob: () => mk(blob(), 0, { transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 }),
   };
+  const made = new Map<FinishName, Finish>();
+  /** A finish is drawn the first time it is asked for: a flat without a kitchen never draws kitchen tiles. */
+  const f = (name: FinishName): Finish => { let x = made.get(name); if (!x) { x = how[name](); made.set(name, x); } return x; };
   const sky = view(); owned.push(sky);
   return { f, sky, dispose: () => { for (const o of owned) o.dispose(); } };
 }
-export type Finishes = ReturnType<typeof makeFinishes>['f'];
-export type FinishName = keyof Finishes;

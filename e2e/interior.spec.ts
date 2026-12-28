@@ -1,13 +1,14 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { signInOk } from './helpers';
+import { minimiseFire, signInOk } from './helpers';
 
 async function as(browser: Browser, key: string): Promise<Page> {
   const p = await (await browser.newContext()).newPage();
   await signInOk(p, key);
+  await minimiseFire(p);
   return p;
 }
-type In = { where: { x: number; z: number; room: string | null }; press: (c: string, d: boolean) => void; goTo: (r: string) => void };
+type In = { where: { x: number; z: number; room: string | null }; drawn: { ratio: number; frame: number }; press: (c: string, d: boolean) => void; goTo: (r: string) => void };
 const inn = <T,>(p: Page, f: (i: In) => T) => p.evaluate(`(${f.toString()})(window.__interior)`) as Promise<T>;
 async function pick(p: Page, flat: string) {
   await p.goto('/twin');
@@ -51,6 +52,11 @@ test.describe('Inside a flat (Phase 39)', () => {
     expect(b.room).not.toBeNull();
     await view.getByRole('button', { name: 'Living room' }).click();
     await expect(view.getByText('You are in: Living room')).toBeVisible();
+    // standing still: the picture is sharp again and nothing is drawn, even as readings come in
+    const full = await p.evaluate('Math.min(2, devicePixelRatio)');
+    await expect.poll(async () => (await inn(p, (i) => i.drawn)).ratio).toBe(full);
+    const drawnIn = async (ms: number) => { const f = (await inn(p, (i) => i.drawn)).frame; await p.waitForTimeout(ms); return (await inn(p, (i) => i.drawn)).frame - f; };
+    await expect.poll(() => drawnIn(2000), { timeout: 15_000 }).toBe(0); // the last frames of the jump may still be coming
     // exit: the outside is still on the same flat
     await view.getByRole('button', { name: 'Exit flat' }).click();
     await expect(view).toHaveCount(0);

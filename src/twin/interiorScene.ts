@@ -8,6 +8,7 @@ import { makeFinishes, type FinishName } from './finishes';
 import { boxOf, furnish, type Piece } from './furnish';
 import { buildPiece } from './furnitureMeshes';
 import { WALL_H, WALL_T, entrySpot, freeSpot, roomAt, roomSpot, stepTo, wallsOf, type FlatPlan, type PinView, type Room, type Solid, type Wall } from './interior';
+import { movingRatio } from './sharpness';
 import { DOOR_H, HEAD_H, lookOf, runsOf, sillOf, type RoomLook, type Run } from './interiorGeom';
 
 const EYE = 1.6;
@@ -35,6 +36,12 @@ export class InteriorScene {
   private solids: Solid[];
   private lamp = new PointLight(0xffe2b8, 5, 9, 1.6);
   private dirty = true;
+  private full = 1;        // pixels per point when standing still
+  private moving = 1;      // the same while moving: lowered on a device that cannot keep up
+  private gaps: number[] = []; // what the last few drawn frames cost, in milliseconds
+  private drew = false;    // the previous frame was drawn
+  private stillFrom = 0;   // when the person stopped, or 0 while moving
+  private size = '';
   private pos = { x: 0, z: 0 };
   private yaw = 0;
   private pitch = 0;
@@ -44,7 +51,7 @@ export class InteriorScene {
   private last = 0;
   private obs: ResizeObserver;
   private owned: { dispose(): void }[] = [];
-  private pinMeshes = new Map<string, { mesh: Mesh; mat: MeshBasicMaterial; label: HTMLElement; alarm: boolean; at: Vector3; room: string }>();
+  private pinMeshes = new Map<string, { mesh: Mesh; mat: MeshBasicMaterial; label: HTMLElement; alarm: boolean; at: Vector3; room: string; look: string; text: string }>();
   private drag: { x: number; y: number } | null = null;
   private labels: HTMLElement;
   private onRoom: (id: string | null) => void;
@@ -56,7 +63,8 @@ export class InteriorScene {
     this.pieces = furnish(plan);
     this.solids = this.pieces.filter((q) => q.solid).map(boxOf);
     this.renderer = new WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(opts.light ? 1 : Math.min(2, window.devicePixelRatio || 1));
+    this.full = this.moving = opts.light ? 1 : Math.min(2, window.devicePixelRatio || 1);
+    this.renderer.setPixelRatio(this.full);
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     this.renderer.domElement.style.touchAction = 'none';
     this.renderer.domElement.style.display = 'block';
@@ -93,7 +101,7 @@ export class InteriorScene {
   }
 
   /** What was drawn, for tests. */
-  get drawn() { return { calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles, pieces: this.pieces.length }; }
+  get drawn() { return { calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles, pieces: this.pieces.length, ratio: this.renderer.getPixelRatio(), frame: this.renderer.info.render.frame }; }
 
   private own<T extends { dispose(): void }>(x: T): T { this.owned.push(x); return x; }
 
@@ -104,7 +112,7 @@ export class InteriorScene {
     const add = (name: FinishName, geo: BufferGeometry) => { const g = geo.index ? geo.toNonIndexed() : geo; if (g !== geo) geo.dispose(); const l = lots.get(name); if (l) l.push(g); else lots.set(name, [g]); };
     /** A box whose pattern keeps its real size: planks and tiles never stretch. */
     const box = (name: FinishName, w: number, h: number, d: number, x: number, y: number, z: number, turn = 0) => {
-      const g = new BoxGeometry(w, h, d), m = f[name].metres, uv = g.getAttribute('uv');
+      const g = new BoxGeometry(w, h, d), m = f(name).metres, uv = g.getAttribute('uv');
       if (m > 0) for (let i = 0; i < uv.count; i++) { const face = i >> 2; uv.setXY(i, (uv.getX(i) * (face < 2 ? d : w)) / m, (uv.getY(i) * (face === 2 || face === 3 ? d : h)) / m); }
       if (turn) g.rotateY(turn);
       g.translate(x, y, z); add(name, g);
@@ -112,7 +120,7 @@ export class InteriorScene {
     /** A box along a stretch of wall: from a to b, `off` metres to the side of its middle line. */
     const along = (run: Run, name: FinishName, a: number, b: number, y1: number, y2: number, thick: number, off = 0) => { if (b - a < 1e-3 || y2 - y1 < 1e-3) return; const c = (a + b) / 2; if (run.across) box(name, b - a, y2 - y1, thick, c, (y1 + y2) / 2, run.at + off); else box(name, thick, y2 - y1, b - a, run.at + off, (y1 + y2) / 2, c); };
     const flat = (name: FinishName, r: { x: number; z: number; w: number; d: number }, y: number, up: boolean) => {
-      const g = new PlaneGeometry(r.w, r.d), m = f[name].metres, uv = g.getAttribute('uv');
+      const g = new PlaneGeometry(r.w, r.d), m = f(name).metres, uv = g.getAttribute('uv');
       if (m > 0) for (let i = 0; i < uv.count; i++) uv.setXY(i, (r.x + uv.getX(i) * r.w) / m, (r.z + uv.getY(i) * r.d) / m);
       g.rotateX(up ? -Math.PI / 2 : Math.PI / 2); g.translate(r.x + r.w / 2, y, r.z + r.d / 2); add(name, g);
     };
@@ -159,7 +167,7 @@ export class InteriorScene {
     for (const [name, list] of lots) {
       const g = mergeGeometries(list); for (const x of list) x.dispose();
       if (!g) continue;
-      const m = new Mesh(this.own(g), f[name].mat); m.castShadow = !bare.has(name) && name !== 'lamp' && name !== 'shade'; m.receiveShadow = !bare.has(name);
+      const m = new Mesh(this.own(g), f(name).mat); m.castShadow = !bare.has(name) && name !== 'lamp' && name !== 'shade'; m.receiveShadow = !bare.has(name);
       flatGroup.add(m);
     }
     this.scene.add(flatGroup);
@@ -232,9 +240,8 @@ export class InteriorScene {
 
   /** The pins and their labels. Called again whenever a reading changes. */
   setPins(pins: PinView[]) {
-    this.dirty = true;
     const keep = new Set(pins.map((x) => x.kind));
-    for (const [k, v] of this.pinMeshes) if (!keep.has(k as PinView['kind'])) { this.scene.remove(v.mesh); v.mesh.geometry.dispose(); v.mat.dispose(); v.label.remove(); this.pinMeshes.delete(k); }
+    for (const [k, v] of this.pinMeshes) if (!keep.has(k as PinView['kind'])) { this.scene.remove(v.mesh); v.mesh.geometry.dispose(); v.mat.dispose(); v.label.remove(); this.pinMeshes.delete(k); this.dirty = true; }
     for (const pin of pins) {
       let e = this.pinMeshes.get(pin.kind);
       if (!e) {
@@ -244,9 +251,13 @@ export class InteriorScene {
         const g = pin.kind === 'fire' ? new CylinderGeometry(0.075, 0.06, 0.05, 28) : new BoxGeometry(0.13, 0.17, 0.13), body = new Mesh(this.own(g), this.own(new MeshStandardMaterial({ color: 0xf7f7f5, roughness: 0.4 })));
         body.position.copy(at); if (pin.kind === 'fire') body.position.y += 0.03; else body.scale.setScalar(0.75); this.scene.add(body);
         const label = document.createElement('div'); this.labels.appendChild(label);
-        e = { mesh, mat, label, alarm: false, at: at.clone().add(new Vector3(0, pin.kind === 'fire' ? -0.1 : 0.16, 0)), room: pin.room }; this.pinMeshes.set(pin.kind, e);
+        e = { mesh, mat, label, alarm: false, at: at.clone().add(new Vector3(0, pin.kind === 'fire' ? -0.1 : 0.16, 0)), room: pin.room, look: '', text: '' }; this.pinMeshes.set(pin.kind, e);
       }
-      e.mat.color.setHex(TONE[pin.tone]); e.alarm = pin.alarm;
+      // the room is drawn again only if this changes what is seen in it; a new number changes the label alone
+      const now = `${pin.tone}|${pin.alarm}`, text = `${now}|${pin.title}|${pin.value}`;
+      if (e.look !== now) { e.look = now; this.dirty = true; e.mat.color.setHex(TONE[pin.tone]); e.alarm = pin.alarm; e.mesh.scale.setScalar(pin.alarm ? 2.4 : 1); }
+      if (e.text === text) continue;
+      e.text = text;
       e.label.className = `interior-pin tone-${pin.tone}${pin.alarm && !this.opts.reduced ? ' pulse' : ''}${pin.alarm ? ' alarm' : ''}`;
       e.label.dataset.kind = pin.kind;
       e.label.innerHTML = '';
@@ -300,7 +311,9 @@ export class InteriorScene {
   private pup = () => { this.drag = null; };
 
   private resize() {
-    const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1;
+    const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1, size = `${w}x${h}`;
+    if (size === this.size) return;
+    this.size = size;
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = '100%'; this.renderer.domElement.style.height = '100%';
     this.camera.aspect = w / h; this.camera.fov = w < h ? 78 : 66; this.camera.updateProjectionMatrix();
@@ -308,7 +321,7 @@ export class InteriorScene {
   }
 
   private frame = (now: number) => {
-    const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
+    const gap = now - this.last, dt = Math.min(0.1, gap / 1000); this.last = now;
     const k = this.keys;
     let fwd = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + this.stick.y;
     let side = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + this.stick.x;
@@ -321,11 +334,23 @@ export class InteriorScene {
       this.announce();
     }
     this.raf = requestAnimationFrame(this.frame);
-    const alarm = !this.opts.reduced && [...this.pinMeshes.values()].some((e) => e.alarm);
-    if (!this.dirty && !alarm) return; // standing still costs nothing
-    for (const e of this.pinMeshes.values()) e.mesh.scale.setScalar(e.alarm && !this.opts.reduced ? 2 + Math.sin((now / 1000) * 7) : 1);
+    if (this.drew) this.gaps.push(gap); // the time after a drawn frame is what that frame cost
+    this.drew = false;
+    if (!this.dirty) { // standing still costs nothing (an alarm pulses in its label, not here)
+      this.stillFrom ||= now;
+      if (now - this.stillFrom > 180) { // really still, not a frame missed between two finger moves
+        this.gaps = [];
+        if (this.renderer.getPixelRatio() !== this.full) this.sharpness(this.full);
+      }
+      return;
+    }
+    this.stillFrom = 0; this.drew = true;
+    if (this.gaps.length >= 4) { this.moving = movingRatio(this.moving, this.gaps); this.gaps = []; if (this.renderer.getPixelRatio() !== this.moving) { this.sharpness(this.moving); return; } }
     this.draw();
   };
+
+  /** Changes how many pixels are drawn, and draws at once: a resized canvas is blank until then. */
+  private sharpness(ratio: number) { this.renderer.setPixelRatio(ratio); this.draw(); }
 
   private draw() {
     this.dirty = false;

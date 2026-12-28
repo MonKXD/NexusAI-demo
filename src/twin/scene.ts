@@ -158,7 +158,7 @@ export class TwinScene {
     this.controls.enableDamping = false;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.06;
     this.controls.addEventListener('change', () => this.draw());
-    this.controls.addEventListener('start', () => cancelAnimationFrame(this.flyRaf)); // a touch or drag takes over from a flight
+    this.controls.addEventListener('start', () => { cancelAnimationFrame(this.flyRaf); this.flight = null; }); // a touch or drag takes over from a flight
 
     const el = this.renderer.domElement;
     el.addEventListener('pointermove', this.move);
@@ -284,7 +284,12 @@ export class TwinScene {
     if (this.slabs) { this.scene.remove(this.slabs); this.slabs.geometry.dispose(); this.slabs.dispose(); this.slabs = null; }
   }
 
+  private laid: TwinLayout | null = null;
+  /** Draw the same society again, or one moved sideways, for tests: it happens for real whenever its data changes. */
+  redraw(by = 0) { const l = this.laid; if (l) this.setLayout({ ...l, width: l.width + by * 2, flats: l.flats.map((f) => ({ ...f, x: f.x + by })) }); }
+
   setLayout(l: TwinLayout) {
+    this.laid = l;
     this.clearWorld();
     this.flats = l.flats;
     this.towers = l.towers;
@@ -363,18 +368,43 @@ export class TwinScene {
     sc.updateProjectionMatrix();
 
     const dist = Math.max((w + 22) * 1.1, h * 2.2, 24);
-    this.controls.target.copy(this.center);
+    const old = this.rest, home = !old || this.introOn || (!this.focus && !this.flight && this.camera.position.distanceTo(old.pos) < 0.05 && this.controls.target.distanceTo(old.target) < 0.05);
     this.controls.minDistance = 4; this.controls.maxDistance = dist * 3;
     const rest = new Vector3(this.center.x - dist * 0.2, this.center.y + dist * 0.55, dist * 0.95);
     this.rest = { pos: rest.clone(), target: this.center.clone() };
     if (this.ev.intro && !this.introDone && l.flats.length) {
       this.introDone = true;
+      this.controls.target.copy(this.center);
       this.fly(rest.clone().multiplyScalar(1).add(new Vector3(-dist * 0.35, dist * 0.55, dist * 0.7)), rest);
-    } else {
+    } else if (home) {
+      this.introOn = false;
+      this.controls.target.copy(this.center);
       this.camera.position.copy(rest);
       this.controls.update();
       this.draw();
-    }
+    } else if (this.flight?.to[0].equals(old!.pos)) this.showAll(); // on the way back to the whole society: go to the new one
+    // someone is looking at something: new data must not throw them back, so the view moves along with what it shows
+    else if (this.focus) { this.follow(); this.draw(); }
+    else this.slide(this.center.clone().sub(old!.target).setY(0));
+  }
+
+  /** What the view was last sent to, and where that stood. */
+  private focus: { id: string; at: Vector3; ring: boolean } | null = null;
+  private flight: { from: Vector3[]; to: Vector3[] } | null = null;
+  private introOn = false;
+  /** Moves the whole view, and a flight under way, by the same amount. */
+  private slide(by: Vector3) {
+    for (const v of [this.camera.position, this.controls.target, ...(this.flight ? [...this.flight.from, ...this.flight.to] : [])]) v.add(by);
+    if (!this.flight) this.controls.update();
+    this.draw();
+  }
+  /** After the society was drawn again: stay with the flat or facility the view was sent to, wherever it stands now. */
+  private follow() {
+    const f = this.focus, p = f && this.placeOf(f.id);
+    if (!f || !p || p.at.distanceTo(f.at) < 1e-3) return;
+    this.slide(p.at.clone().sub(f.at));
+    f.at = p.at.clone();
+    if (f.ring && this.pulse) this.setPulse(p.at, p.ring);
   }
 
 
@@ -418,34 +448,44 @@ export class TwinScene {
   private flyRaf = 0;
   /** Smooth move of the camera and what it looks at. With less-motion on (or `jump`) it just goes there. */
   private flyCamera(pos: Vector3, target: Vector3, jump = false) {
-    cancelAnimationFrame(this.flyRaf); cancelAnimationFrame(this.raf);
+    cancelAnimationFrame(this.flyRaf); cancelAnimationFrame(this.raf); this.flight = null; this.introOn = false;
+    pos = pos.clone(); target = target.clone();
     if (jump || this.reduced) { this.camera.position.copy(pos); this.controls.target.copy(target); this.controls.update(); this.draw(); return; }
     const p0 = this.camera.position.clone(), t0 = this.controls.target.clone(), start = performance.now(), ms = 1400;
+    this.flight = { from: [p0, t0], to: [pos, target] };
     const step = (now: number) => {
       const k = Math.min(1, (now - start) / ms), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
       this.camera.position.lerpVectors(p0, pos, e);
       this.controls.target.lerpVectors(t0, target, e);
       this.controls.update();
       this.renderer.render(this.scene, this.camera); this.placeLabels();
-      if (k < 1) this.flyRaf = requestAnimationFrame(step);
+      if (k < 1) this.flyRaf = requestAnimationFrame(step); else this.flight = null;
     };
     this.flyRaf = requestAnimationFrame(step);
   }
 
+  /** Where a flat or facility stands, where to see it from, and the size of its ring. */
+  private placeOf(id: string): { at: Vector3; from: Vector3; ring: number } | null {
+    const fac = isFacilityId(id) ? this.facs.find((x) => x.id === id) : undefined;
+    if (fac) { const at = new Vector3(fac.x, Math.max(fac.h, 0.6) / 2, fac.z); return { at, from: at.clone().add(new Vector3(9, Math.max(fac.h, 2) * 0.6 + 3, 9)), ring: Math.max(fac.w, fac.d) * 0.7 + 0.8 }; }
+    const f = this.flats[this.index.get(id) ?? -1];
+    if (!f) return null;
+    const at = new Vector3(f.x, f.y, f.z + Math.sign(f.z) * 0.1);
+    return { at, from: at.clone().add(new Vector3(0, 0.9, Math.sign(f.z) * 7)), ring: Math.max(f.w, f.h) * 0.75 }; // a flat at the back is seen from the back
+  }
+
   /** Fly to a flat or facility and put a pulsing ring on it. False if we do not have it (nothing moves). */
   focusOn(id: string, jump = false, ring = true): boolean {
-    const fac = isFacilityId(id) ? this.facs.find((x) => x.id === id) : undefined;
-    const f = fac ? undefined : this.flats[this.index.get(id) ?? -1];
-    if (!fac && !f) return false;
-    const at = fac ? new Vector3(fac.x, Math.max(fac.h, 0.6) / 2, fac.z) : new Vector3(f!.x, f!.y, f!.z + Math.sign(f!.z) * 0.1);
-    const pos = fac ? at.clone().add(new Vector3(9, Math.max(fac.h, 2) * 0.6 + 3, 9)) : at.clone().add(new Vector3(0, 0.9, Math.sign(f!.z) * 7)); // a flat at the back is seen from the back
-    this.flyCamera(pos, at, jump);
-    if (ring) this.setPulse(at, fac ? Math.max(fac.w, fac.d) * 0.7 + 0.8 : Math.max(f!.w, f!.h) * 0.75); else this.setPulse(null, 0);
+    const p = this.placeOf(id);
+    if (!p) return false;
+    this.focus = { id, at: p.at.clone(), ring };
+    this.flyCamera(p.from, p.at, jump);
+    if (ring) this.setPulse(p.at, p.ring); else this.setPulse(null, 0);
     return true;
   }
   /** Back to the whole-society view. */
   showAll(jump = false) {
-    this.setPulse(null, 0);
+    this.setPulse(null, 0); this.focus = null;
     if (this.rest) this.flyCamera(this.rest.pos, this.rest.target, jump);
   }
   private setPulse(at: Vector3 | null, size: number) {
@@ -485,7 +525,7 @@ export class TwinScene {
     const p = this.camera.position, t = this.controls.target;
     return { pos: [p.x, p.y, p.z], target: [t.x, t.y, t.z] };
   }
-  setView(v: View, jump = false) { this.flyCamera(new Vector3(...v.pos), new Vector3(...v.target), jump); }
+  setView(v: View, jump = false) { this.focus = null; this.flyCamera(new Vector3(...v.pos), new Vector3(...v.target), jump); }
   /** The society's own camera path, for the recorder: from high above to street level in front. */
   get restView(): View | null { return this.rest ? { pos: [this.rest.pos.x, this.rest.pos.y, this.rest.pos.z], target: [this.rest.target.x, this.rest.target.y, this.rest.target.z] } : null; }
 
@@ -560,13 +600,14 @@ export class TwinScene {
   /** A short, calm camera move from high and far to the resting view. */
   private fly(from: Vector3, to: Vector3) {
     const start = performance.now(), ms = 1700;
+    this.introOn = true;
     const step = (now: number) => {
       const k = Math.min(1, (now - start) / ms), e = 1 - Math.pow(1 - k, 3);
       this.camera.position.lerpVectors(from, to, e);
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
       this.placeLabels();
-      if (k < 1) this.raf = requestAnimationFrame(step);
+      if (k < 1) this.raf = requestAnimationFrame(step); else this.introOn = false;
     };
     cancelAnimationFrame(this.raf);
     this.raf = requestAnimationFrame(step);
@@ -713,6 +754,7 @@ export class TwinScene {
       this.host.appendChild(el);
       this.facLabels.push({ el, at: new Vector3(f.x, f.h + 0.9, f.z) });
     }
+    if (this.focus) this.follow();
     this.draw();
   }
 
