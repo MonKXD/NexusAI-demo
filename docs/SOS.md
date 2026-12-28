@@ -6,6 +6,7 @@
 - Home shows **SOS · Emergency** to residents and staff (not visitors, not the super admin).
 - The SOS screen lists the numbers to call (tap to dial), then a big button: **hold 2 seconds**, then you have **10 seconds to cancel** before anything is sent.
 - Sent: the society's **admin, facility manager and guard** get a notice in Alerts with your **name, flat and phone**. No location is sent with the alert itself (see Share location below). If Phone alerts (docs/PUSH.md) are set up, they also get a phone alert.
+- It says **sent** as soon as the first of them has been told, names who has been told so far, and keeps trying the others (up to about 20 seconds). If one cannot be confirmed it says so and asks you to call them.
 - You can send one per 2 minutes. A second press inside that time says "SOS was NOT sent".
 - With no internet it is **not queued** (a late SOS is worse than none). It says NOT sent and tells you to call.
 - The admin adds up to 8 society numbers (guard room, hospital) on the same screen. They are kept on the device for offline viewing.

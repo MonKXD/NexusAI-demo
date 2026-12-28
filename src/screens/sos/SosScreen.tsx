@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { Profile } from '../../auth/types';
+import { ROLE_LABEL, type Profile } from '../../auth/types';
 import { useT } from '../../i18n/I18nProvider';
 import { ClockHint } from './ClockHint';
 import { raiseSosSlot, saveEmergency, watchEmergency } from '../../sos/service';
-import { MAX_NUMBERS, NATIONAL, checkNumber, sosSlot, telHref, timings, type EmergencyNumber } from '../../sos/types';
+import { MAX_NUMBERS, NATIONAL, SOS_ROLES, checkNumber, sosSlot, telHref, timings, type EmergencyNumber, type SosRole } from '../../sos/types';
 import { useMe } from '../complaints/shared';
 import { WhoIsComing, useSosReplies } from './SosReplies';
 import { ShareLocation } from './SosLocation';
@@ -26,6 +26,11 @@ function Inner({ me }: { me: Profile }) {
   const all = useSosReplies(me.role === 'visitor' ? null : me);
   const replies = all && all.filter((r) => r.senderUid === me.uid);
   const [sentSlot, setSentSlot] = useState(0);
+  const [told, setTold] = useState<SosRole[]>([]);
+  const [trying, setTrying] = useState(false);
+  const attempt = useRef(0); // an answer that belongs to an SOS the person has already closed is ignored
+  const close = () => { attempt.current++; setPhase('idle'); };
+  const names = (sent: boolean) => SOS_ROLES.filter((r) => told.includes(r) === sent).map((r) => t(ROLE_LABEL[r])).join(', ');
   const holdTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => watchEmergency(me, setMine, () => setMine([])), [me.uid, me.societyId]);
   useEffect(() => () => clearTimeout(holdTimer.current), []);
@@ -43,7 +48,12 @@ function Inner({ me }: { me: Profile }) {
       setPhase('sending');
       const now = Date.now();
       setSentSlot(sosSlot(now));
-      void raiseSosSlot(me, now).then((r) => { setSentSlot(r.slot); setPhase(r.count > 0 ? 'sent' : 'failed'); }).catch(() => setPhase('failed'));
+      setTold([]); setTrying(true);
+      const mineNow = ++attempt.current, current = () => attempt.current === mineNow;
+      // "Sent" as soon as the first of them has been told; the others are still being tried.
+      void raiseSosSlot(me, now, undefined, (roles, slot) => { if (current()) { setTold(roles); setSentSlot(slot); setPhase('sent'); } })
+        .then((r) => { if (current()) { setTrying(false); if (!r.count) setPhase('failed'); } })
+        .catch(() => { if (current()) { setTrying(false); setPhase((p) => (p === 'sent' ? p : 'failed')); } });
       return;
     }
     const id = setTimeout(() => setLeft((l) => l - 1), 1000);
@@ -90,15 +100,17 @@ function Inner({ me }: { me: Profile }) {
         {phase === 'sending' && <p role="status">{t('Sending…')}</p>}
         {phase === 'sent' && (
           <div role="status" className="sos-done">
-            <p><strong>{t('SOS sent to your society\'s admin, facility manager and guard.')}</strong> {!replies?.length && t('Nobody has confirmed they saw it yet. Keep calling the numbers above if you are in danger.')}</p>
-            <button type="button" className="btn ghost" onClick={() => setPhase('idle')}>{t('Done')}</button>
+            <p><strong>{told.length === SOS_ROLES.length ? t('SOS sent to your society\'s admin, facility manager and guard.') : t('SOS sent to your society. Told so far: {who}.', { who: names(true) })}</strong>{' '}
+              {told.length < SOS_ROLES.length && <>{trying ? t('Still trying to tell: {who}.', { who: names(false) }) : t('Could not confirm: {who}. Call them if you can.', { who: names(false) })}{' '}</>}
+              {!replies?.length && t('Nobody has confirmed they saw it yet. Keep calling the numbers above if you are in danger.')}</p>
+            <button type="button" className="btn ghost" onClick={close}>{t('Done')}</button>
           </div>
         )}
         {phase === 'failed' && (
           <div role="alert" className="sos-fail">
             <p><strong>{t('SOS was NOT sent.')}</strong> {t('Check your internet connection, or you may have already sent one in the last 2 minutes. Call the numbers above now.')}</p>
             <ClockHint />
-            <button type="button" className="btn ghost" onClick={() => setPhase('idle')}>{t('Back')}</button>
+            <button type="button" className="btn ghost" onClick={close}>{t('Back')}</button>
           </div>
         )}
       </section>

@@ -451,6 +451,7 @@ html[data-text='xlarge'] body { zoom: 1.3; }
 @media (max-width: 1179px) { .twin-photo { right: auto; left: 14px; top: 56px; } }
 /* small screens: beside the tabs there is no room, so it goes to the second row, opposite Photo mode */
 @media (max-width: 859px) { .twin-detail { right: 14px; top: 56px; } }
+@media (max-width: 430px) { .twin-tab { padding: 6px 8px; } } /* narrow phones: room for Day beside the tabs, in every language */
 .twin-stage.photo .twin-title, .twin-stage.photo .twin-tabs, .twin-stage.photo .twin-mode, .twin-stage.photo .twin-insight, .twin-stage.photo .twin-insight-card, .twin-stage.photo .twin-demo,
 .twin-stage.photo .twin-left, .twin-stage.photo .twin-right, .twin-stage.photo .twin-tip { display: none !important; }
 .twin-stage.photo-nonames .twin-label { display: none !important; }

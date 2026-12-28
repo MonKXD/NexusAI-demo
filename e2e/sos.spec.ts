@@ -54,6 +54,7 @@ test.describe('SOS (Phase 20)', () => {
     await p1.goto('/sos');
     await hold(p1);
     await sosSent(p1);
+    await expect(p1.getByText("SOS sent to your society's admin, facility manager and guard.")).toBeVisible({ timeout: 22_000 }); // all three told, so a second press has nobody left to tell
     await p1.getByRole('button', { name: 'Done' }).click();
     await hold(p1);
     await expect(p1.getByText('SOS was NOT sent.')).toBeVisible({ timeout: 8000 });

@@ -2,6 +2,7 @@ import type { Profile } from '../auth/types';
 
 /** SOS (Phase 20). Pure helpers, matched to the 2-minute slot in firestore.rules. */
 export const SOS_ROLES = ['societyAdmin', 'facility', 'guard'] as const; // who is told
+export type SosRole = (typeof SOS_ROLES)[number];
 export const SOS_SLOT_MS = 120_000; // one alert per person per responder role per 2 minutes
 export const sosDocId = (role: string, uid: string, now: number) => `sos_${role}_${uid}_${Math.floor(now / SOS_SLOT_MS)}`;
 
